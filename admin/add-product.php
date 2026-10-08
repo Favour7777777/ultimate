@@ -1,4 +1,4 @@
-```php
+
 <?php
 
 session_start();
@@ -17,6 +17,7 @@ if (!isset($_SESSION["admin_id"])) {
 ========================================= */
 
 require_once "../config.php";
+require_once "../includes/classification-engine.php";
 
 /* =========================================
    PAGE INFORMATION
@@ -28,6 +29,7 @@ $pageDescription = "Add a new product to your Ultimate marketplace";
 
 $success = false;
 $error = "";
+$recommendedTier = null;
 
 /* =========================================
    FETCH ALL CATEGORIES
@@ -60,6 +62,15 @@ if (isset($_POST["add_product"])) {
     $description = trim($_POST["description"]);
 
     $price = (float) $_POST["price"];
+
+    $recommendedTier = recommendListingTier(
+    $conn,
+    $category_id,
+    "Product",
+    $product_name,
+     "",
+    $price
+    );
 
     $discount_price = !empty($_POST["discount_price"])
         ? (float) $_POST["discount_price"]
@@ -894,6 +905,83 @@ if (isset($_POST["add_product"])) {
         }
 
 
+        .tier-recommendation {
+
+            margin-top: 10px;
+
+            display: flex;
+            align-items: center;
+            gap: 10px;
+
+            padding: 11px 14px;
+
+            border-radius: 11px;
+
+            background:
+                linear-gradient(
+                    135deg,
+                    rgba(168, 85, 247, 0.10),
+                    rgba(124, 58, 237, 0.04)
+                );
+
+            border: 1px solid rgba(168, 85, 247, 0.18);
+
+            color: #aaaab6;
+
+            font-size: 11px;
+
+            box-shadow:
+                0 8px 25px rgba(0, 0, 0, 0.12);
+
+            animation: tierRecommendationIn 0.3s ease;
+        }
+
+
+        .tier-recommendation i {
+
+            color: #a855f7;
+
+            font-size: 13px;
+
+            filter:
+                drop-shadow(
+                    0 0 6px rgba(168, 85, 247, 0.45)
+                );
+        }
+
+
+        .tier-recommendation strong {
+
+            margin-left: 3px;
+
+            color: #d8b4fe;
+
+            font-weight: 600;
+        }
+
+
+        @keyframes tierRecommendationIn {
+
+            from {
+
+                opacity: 0;
+
+                transform: translateY(-4px);
+
+            }
+
+            to {
+
+                opacity: 1;
+
+                transform: translateY(0);
+
+            }
+
+
+
+
+
         /* =========================================
            RESPONSIVE
         ========================================= */
@@ -1151,6 +1239,21 @@ if (isset($_POST["add_product"])) {
                             <option value="Royals" <?= ($tier ?? "") === "Royals" ? "selected" : ""; ?>>Royals</option>
 
                         </select>
+
+                        <?php if($recommendedTier): ?>
+
+                        <div class="tier-recommendation">
+
+                            <i class="fa-solid fa-wand-magic-sparkles"></i>
+
+                            <span>
+                                Recommended Tier:
+                                <strong><?= htmlspecialchars($recommendedTier); ?></strong>
+                            </span>
+
+                        </div>
+
+                    <?php endif; ?>
 
                     </div>
 
