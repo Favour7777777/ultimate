@@ -3,6 +3,22 @@
 
 require "../config.php";
 
+$royalsMode = ($_GET["tier"] ?? "") === "Royals";
+$royalsCategoryId = (int)($_GET["category_id"] ?? 0);
+
+if($royalsMode && $royalsCategoryId <= 0){
+    http_response_code(404);
+    exit("Invalid Royals category.");
+}
+
+$royalsServiceConditions = $royalsMode
+    ? "
+        AND services.tier = 'Royals'
+        AND services.approval_status = 'Approved'
+        AND services.availability_status = 'Available'
+    "
+    : "";
+
 /* =========================================
    FETCH ALL CATEGORIES + ACTIVE SERVICES COUNT
 ========================================= */
@@ -18,6 +34,7 @@ $query = "
         COUNT(
             CASE
                 WHEN services.status = 'Active'
+                    {$royalsServiceConditions}
                 THEN services.id
             END
         ) AS total_services
@@ -26,6 +43,9 @@ $query = "
 
     LEFT JOIN services
         ON services.category_id = categories.id
+        {$royalsServiceConditions}
+
+    " . ($royalsMode ? "WHERE categories.id = {$royalsCategoryId}" : "") . "
 
     GROUP BY categories.id
 
@@ -152,6 +172,7 @@ href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.6.0/css/all.min.css"
 </section>
 
 
+<?php include __DIR__ . "/../includes/royals-category-listings.php"; ?>
 <?php include "../includes/footer.php"; ?>
 
 </body>

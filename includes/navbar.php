@@ -11,7 +11,7 @@ $vendorRejectionReason = "";
 
 if(isset($_SESSION["user_id"])){
 
-    require_once "config.php";
+    require_once __DIR__ . "/../config.php";
 
     $user_id = $_SESSION["user_id"];
 
@@ -255,4 +255,3 @@ Ultimate
 <?php endif; ?>
 
     <!-- <script src="main.js"></script> -->
-

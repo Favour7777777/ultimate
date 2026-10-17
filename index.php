@@ -4,7 +4,7 @@ session_start();
 
 require "config.php";
 
-$categoryQuery = "SELECT id, title, description, icon, image
+$categoryQuery = "SELECT id, title, description, icon, image, page_link
                   FROM categories
                   ORDER BY created_at DESC
                   LIMIT 7";
@@ -223,8 +223,6 @@ CHOOSE YOUR EXPERIENCE
          <div class="card-overlay"></div>
         <div class="experience-card royals">
 
-           
-
             <div class="experience-content">
 
                 <div class="experience-icon">
@@ -243,7 +241,7 @@ CHOOSE YOUR EXPERIENCE
 
                 </p>
 
-                <a href="#" class="experience-btn">
+                <a href="coming-soon.php" class="experience-btn">
 
                     <span>Explore Royals</span>
 
@@ -277,7 +275,7 @@ CHOOSE YOUR EXPERIENCE
 
                 </p>
 
-                <a href="#" class="experience-btn">
+                <a href="coming-soon.php" class="experience-btn">
 
                    <span> Explore Essentials</span>
 
@@ -312,7 +310,7 @@ CHOOSE YOUR EXPERIENCE
         
         <?php while($category = mysqli_fetch_assoc($categoryResult)): ?>
 
-    <a href="categories_details.php?id=<?= $category['id']; ?>" class="category-card">
+    <a href="<?= htmlspecialchars($category['page_link'], ENT_QUOTES, 'UTF-8'); ?>" class="category-card">
 
         <img 
             src="admin/<?= htmlspecialchars($category['image']); ?>" 

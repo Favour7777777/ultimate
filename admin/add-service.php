@@ -652,6 +652,120 @@ if(isset($_POST["add_service"])){
         }
 
 
+        .tier-recommendation[hidden] {
+            display: none !important;
+        }
+
+        .tier-recommendation {
+            display: flex;
+            align-items: center;
+            gap: 16px;
+
+            margin-top: 24px;
+            padding: 20px;
+
+            border-radius: 16px;
+
+            background: linear-gradient(
+                135deg,
+                rgba(168, 85, 247, 0.12),
+                rgba(124, 58, 237, 0.04)
+            );
+
+            border: 1px solid rgba(168, 85, 247, 0.22);
+
+            box-shadow:
+                0 12px 35px rgba(0, 0, 0, 0.18),
+                0 0 25px rgba(168, 85, 247, 0.04);
+
+            animation: tierRecommendationIn 0.3s ease;
+        }
+
+        .tier-recommendation-icon {
+            width: 48px;
+            height: 48px;
+            flex-shrink: 0;
+
+            display: flex;
+            align-items: center;
+            justify-content: center;
+
+            border-radius: 14px;
+
+            background: rgba(168, 85, 247, 0.13);
+            border: 1px solid rgba(168, 85, 247, 0.18);
+
+            color: #c084fc;
+            font-size: 19px;
+        }
+
+        .tier-recommendation-content {
+            min-width: 0;
+
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+
+        .tier-recommendation-label {
+            color: #a855f7;
+            font-size: 9px;
+            font-weight: 600;
+            letter-spacing: 1.5px;
+        }
+
+        #recommendedTierTitle {
+            margin: 0;
+            color: #e9d5ff;
+            font-size: 16px;
+            font-weight: 600;
+        }
+
+        #recommendedTierMessage {
+            margin: 0;
+            color: #a1a1aa;
+            font-size: 11px;
+            line-height: 1.7;
+        }
+
+        @keyframes tierRecommendationIn {
+            from {
+                opacity: 0;
+                transform: translateY(-4px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        /* MOBILE */
+
+        @media (max-width: 600px) {
+            .tier-recommendation {
+                align-items: flex-start;
+                gap: 12px;
+                padding: 16px;
+            }
+
+            .tier-recommendation-icon {
+                width: 40px;
+                height: 40px;
+                font-size: 16px;
+            }
+
+            #recommendedTierTitle {
+                font-size: 14px;
+            }
+
+            #recommendedTierMessage {
+                font-size: 10px;
+            }
+        }
+
+
+
         /* TABLET */
 
         @media(max-width:900px){
@@ -1009,6 +1123,38 @@ if(isset($_POST["add_service"])){
                         </div>
 
 
+                        
+                    <!-- ULTIMATE CLASSIFICATION RECOMMENDATION -->
+
+                            <div
+                                id="tierRecommendation"
+                                class="tier-recommendation"
+                                hidden
+                                aria-live="polite"
+                            >
+                                <div class="tier-recommendation-icon">
+                                    <i class="fa-solid fa-wand-magic-sparkles"></i>
+                                </div>
+
+                                <div class="tier-recommendation-content">
+
+                                    <span class="tier-recommendation-label">
+                                        ULTIMATE CLASSIFICATION ENGINE
+                                    </span>
+
+                                    <h4 id="recommendedTierTitle">
+                                        Checking recommendation...
+                                    </h4>
+
+                                    <p id="recommendedTierMessage">
+                                        Your recommendation will appear here.
+                                    </p>
+
+                                </div>
+                            </div>
+
+
+
                         <!-- ACTIONS -->
 
                         <div class="form-actions">
@@ -1090,6 +1236,135 @@ if(isset($_POST["add_service"])){
         </div>
 
     <?php endif; ?>
+
+
+    
+<script>
+
+document.addEventListener("DOMContentLoaded", function () {
+
+    const form = document.querySelector(
+        'form[method="POST"][enctype="multipart/form-data"]'
+    );
+
+    const categoryInput = form?.querySelector('[name="category_id"]');
+    const nameInput = form?.querySelector('[name="service_name"]');
+    const priceInput = form?.querySelector('[name="price"]');
+
+    const card = document.getElementById("tierRecommendation");
+    const title = document.getElementById("recommendedTierTitle");
+    const message = document.getElementById("recommendedTierMessage");
+
+    if (!form || !categoryInput || !nameInput || !priceInput || !card) {
+        return;
+    }
+
+    let timer;
+    let controller;
+
+    async function updateRecommendation() {
+
+        // Wait until every required field is valid.
+        if (!form.checkValidity()) {
+            card.hidden = true;
+            return;
+        }
+
+        const categoryId = categoryInput.value;
+        const serviceName = nameInput.value.trim();
+        const price = priceInput.value;
+
+        if (
+            !categoryId ||
+            !serviceName ||
+            price === "" ||
+            !Number.isFinite(Number(price)) ||
+            Number(price) < 0
+        ) {
+            card.hidden = true;
+            return;
+        }
+
+        if (controller) {
+            controller.abort();
+        }
+
+        controller = new AbortController();
+
+        const data = new FormData();
+
+        data.append("category_id", categoryId);
+        data.append("service_name", serviceName);
+        data.append("price", price);
+
+        card.hidden = false;
+
+        title.textContent = "Checking recommendation...";
+
+        message.textContent =
+            "Comparing your service with Ultimate's active classification rules.";
+
+        try {
+
+            const response = await fetch(
+                "get-service-tier.php",
+                {
+                    method: "POST",
+                    body: data,
+                    signal: controller.signal
+                }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                throw new Error(
+                    result.message || "Recommendation failed."
+                );
+            }
+
+            if (result.recommended_tier) {
+
+                title.textContent =
+                    "Recommended Tier: " + result.recommended_tier;
+
+                message.textContent =
+                    "This is a recommendation only. You remain in control and can choose either tier.";
+
+            } else {
+
+                title.textContent = "No Clear Recommendation Yet";
+
+                message.textContent =
+                    "The current rules do not clearly favor either tier. Please choose your tier manually.";
+
+            }
+
+        } catch (error) {
+
+            if (error.name === "AbortError") {
+                return;
+            }
+
+            title.textContent = "Recommendation Unavailable";
+
+            message.textContent =
+                "We couldn't calculate a recommendation. You can still select your tier manually.";
+
+        }
+    }
+
+    function scheduleRecommendation() {
+        clearTimeout(timer);
+        timer = setTimeout(updateRecommendation, 350);
+    }
+
+    form.addEventListener("input", scheduleRecommendation);
+    form.addEventListener("change", scheduleRecommendation);
+
+});
+</script>
+
 
 </body>
 

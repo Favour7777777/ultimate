@@ -992,8 +992,8 @@ if($_SERVER["REQUEST_METHOD"] === "POST"){
                                 type="text"
                                 id="page_link"
                                 name="page_link"
-                                placeholder="Insert page link.."
-                                <?= htmlspecialchars($_POST["page_link"] ?? ""); ?>
+                                placeholder="e.g. Foods-webpage/index.php"
+                                value="<?= htmlspecialchars($_POST["page_link"] ?? "", ENT_QUOTES, "UTF-8"); ?>"
                                 required
                             >
 

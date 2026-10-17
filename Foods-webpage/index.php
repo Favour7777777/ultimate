@@ -959,6 +959,7 @@
      PREMIUM FOOTER
 ========================================= -->
 
+<?php include __DIR__ . "/../includes/royals-category-listings.php"; ?>
 <footer class="food-footer">
 
     <div class="footer-grid">

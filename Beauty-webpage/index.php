@@ -1804,6 +1804,7 @@
      FOOTER
 ========================================= -->
 
+<?php include __DIR__ . "/../includes/royals-category-listings.php"; ?>
 <footer class="beauty-footer">
 
     <div class="footer-grid">
@@ -1904,7 +1905,6 @@
 
 
     </main>
-
 
     <script src="js/main.js"></script>
 

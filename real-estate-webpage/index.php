@@ -550,6 +550,7 @@
 
     <!-- ================= FOOTER ================= -->
 
+    <?php include __DIR__ . "/../includes/royals-category-listings.php"; ?>
     <footer class="estate-footer">
 
         <div class="footer-brand">

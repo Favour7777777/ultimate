@@ -1,0 +1,122 @@
+.royals-listings{
+    width:min(1200px,92%);
+    margin:0 auto;
+    padding:70px 0;
+    color:#f5edf8;
+}
+
+.royals-listings-heading{
+    margin-bottom:36px;
+    text-align:center;
+}
+
+.royals-listings-heading>span{
+    color:#b56cff;
+    font-size:11px;
+    font-weight:600;
+    letter-spacing:2px;
+}
+
+.royals-listings-heading h2{
+    margin:10px 0;
+    font-size:clamp(26px,4vw,42px);
+}
+
+.royals-listings-heading h2 span{
+    color:#b56cff;
+}
+
+.royals-listings-heading p,
+.royals-listings-empty{
+    color:#aaa0ae;
+    line-height:1.7;
+}
+
+.royals-listings-group{
+    margin-top:40px;
+}
+
+.royals-listings-group-heading{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:16px;
+    margin-bottom:18px;
+}
+
+.royals-listings-group-heading h3{
+    margin:0;
+    font-size:22px;
+}
+
+.royals-listings-group-heading span{
+    color:#aaa0ae;
+    font-size:13px;
+}
+
+.royals-listings-grid{
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));
+    gap:20px;
+}
+
+.royals-listing-card{
+    overflow:hidden;
+    border:1px solid rgba(255,255,255,.08);
+    border-radius:16px;
+    background:#17121c;
+}
+
+.royals-listing-card>img{
+    display:block;
+    width:100%;
+    height:210px;
+    object-fit:cover;
+    background:#211b27;
+}
+
+.royals-listing-content{
+    padding:18px;
+}
+
+.royals-listing-content h4{
+    margin:0 0 9px;
+    color:#fff;
+    font-size:17px;
+}
+
+.royals-listing-content p{
+    display:-webkit-box;
+    overflow:hidden;
+    margin:0 0 14px;
+    color:#aaa0ae;
+    font-size:13px;
+    line-height:1.6;
+    -webkit-box-orient:vertical;
+    -webkit-line-clamp:3;
+}
+
+.royals-listing-content strong{
+    display:flex;
+    flex-wrap:wrap;
+    align-items:baseline;
+    gap:8px;
+    color:#d4a4ff;
+}
+
+.royals-listing-content del,
+.royals-listing-content small{
+    color:#aaa0ae;
+    font-size:12px;
+    font-weight:400;
+}
+
+@media(max-width:480px){
+    .royals-listings{
+        padding:45px 0;
+    }
+
+    .royals-listings-group-heading h3{
+        font-size:19px;
+    }
+}

@@ -63,14 +63,7 @@ if (isset($_POST["add_product"])) {
 
     $price = (float) $_POST["price"];
 
-    $recommendedTier = recommendListingTier(
-    $conn,
-    $category_id,
-    "Product",
-    $product_name,
-     "",
-    $price
-    );
+    
 
     $discount_price = !empty($_POST["discount_price"])
         ? (float) $_POST["discount_price"]
@@ -960,23 +953,19 @@ if (isset($_POST["add_product"])) {
         }
 
 
+        
         @keyframes tierRecommendationIn {
-
             from {
-
                 opacity: 0;
-
                 transform: translateY(-4px);
-
             }
 
             to {
-
                 opacity: 1;
-
                 transform: translateY(0);
-
             }
+        }
+
 
 
 
@@ -1072,6 +1061,124 @@ if (isset($_POST["add_product"])) {
             }
 
         }
+
+        
+/* =========================================
+   CLASSIFICATION RECOMMENDATION CARD
+========================================= */
+
+            .tier-recommendation[hidden] {
+                display: none !important;
+            }
+
+            .tier-recommendation {
+                display: flex;
+                align-items: center;
+                gap: 16px;
+
+                margin-top: 24px;
+                padding: 20px;
+
+                border-radius: 16px;
+
+                background:
+                    linear-gradient(
+                        135deg,
+                        rgba(168, 85, 247, 0.12),
+                        rgba(124, 58, 237, 0.04)
+                    );
+
+                border: 1px solid rgba(168, 85, 247, 0.22);
+
+                box-shadow:
+                    0 12px 35px rgba(0, 0, 0, 0.18),
+                    0 0 25px rgba(168, 85, 247, 0.04);
+
+                animation: tierRecommendationIn 0.3s ease;
+            }
+
+            .tier-recommendation-icon {
+                width: 48px;
+                height: 48px;
+
+                flex-shrink: 0;
+
+                display: flex;
+                align-items: center;
+                justify-content: center;
+
+                border-radius: 14px;
+
+                background: rgba(168, 85, 247, 0.13);
+
+                border: 1px solid rgba(168, 85, 247, 0.18);
+
+                color: #c084fc;
+
+                font-size: 19px;
+            }
+
+            .tier-recommendation-content {
+                min-width: 0;
+
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+            }
+
+            .tier-recommendation-label {
+                font-size: 9px;
+                font-weight: 600;
+
+                letter-spacing: 1.5px;
+
+                color: #a855f7;
+            }
+
+            #recommendedTierTitle {
+                margin: 0;
+
+                color: #e9d5ff;
+
+                font-size: 16px;
+                font-weight: 600;
+            }
+
+            #recommendedTierMessage {
+                margin: 0;
+
+                color: #a1a1aa;
+
+                font-size: 11px;
+                line-height: 1.7;
+            }
+
+            /* =========================================
+            MOBILE
+            ========================================= */
+
+            @media (max-width: 600px) {
+                .tier-recommendation {
+                    align-items: flex-start;
+                    gap: 12px;
+                    padding: 16px;
+                }
+
+                .tier-recommendation-icon {
+                    width: 40px;
+                    height: 40px;
+                    font-size: 16px;
+                }
+
+                #recommendedTierTitle {
+                    font-size: 14px;
+                }
+
+                #recommendedTierMessage {
+                    font-size: 10px;
+                }
+            }
+
 
     </style>
 
@@ -1240,20 +1347,7 @@ if (isset($_POST["add_product"])) {
 
                         </select>
 
-                        <?php if($recommendedTier): ?>
-
-                        <div class="tier-recommendation">
-
-                            <i class="fa-solid fa-wand-magic-sparkles"></i>
-
-                            <span>
-                                Recommended Tier:
-                                <strong><?= htmlspecialchars($recommendedTier); ?></strong>
-                            </span>
-
-                        </div>
-
-                    <?php endif; ?>
+                        
 
                     </div>
 
@@ -1465,6 +1559,38 @@ if (isset($_POST["add_product"])) {
                 </div>
 
 
+                                
+                <!-- =================================
+                    CLASSIFICATION RECOMMENDATION
+                ================================== -->
+
+                <div
+                    id="tierRecommendation"
+                    class="tier-recommendation"
+                    hidden
+                    aria-live="polite"
+                >
+                    <div class="tier-recommendation-icon">
+                        <i class="fa-solid fa-wand-magic-sparkles"></i>
+                    </div>
+
+                    <div class="tier-recommendation-content">
+                        <span class="tier-recommendation-label">
+                            ULTIMATE CLASSIFICATION ENGINE
+                        </span>
+
+                        <h4 id="recommendedTierTitle">
+                            Checking recommendation...
+                        </h4>
+
+                        <p id="recommendedTierMessage">
+                            Your recommendation will appear here.
+                        </p>
+                    </div>
+                </div>
+
+
+
                 <!-- =================================
                      SUBMIT
                 ================================== -->
@@ -1563,6 +1689,163 @@ if (isset($_POST["add_product"])) {
     </div>
 
 <?php endif; ?>
+
+
+```html
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    const form = document.querySelector(
+        'form[method="POST"][enctype="multipart/form-data"]'
+    );
+
+    const categoryInput = form?.querySelector('[name="category_id"]');
+    const nameInput = form?.querySelector('[name="product_name"]');
+    const priceInput = form?.querySelector('[name="price"]');
+
+    const recommendationCard = document.getElementById(
+        "tierRecommendation"
+    );
+
+    const recommendationTitle = document.getElementById(
+        "recommendedTierTitle"
+    );
+
+    const recommendationMessage = document.getElementById(
+        "recommendedTierMessage"
+    );
+
+    if (
+        !form ||
+        !categoryInput ||
+        !nameInput ||
+        !priceInput ||
+        !recommendationCard
+    ) {
+        return;
+    }
+
+    let debounceTimer;
+    let requestController;
+
+    async function updateRecommendation() {
+
+        /*
+         * Wait until all required form fields are valid.
+         * The admin can still change the tier afterward.
+         */
+        if (!form.checkValidity()) {
+            recommendationCard.hidden = true;
+            return;
+        }
+
+        const categoryId = categoryInput.value;
+        const productName = nameInput.value.trim();
+        const price = priceInput.value;
+
+        if (
+            !categoryId ||
+            !productName ||
+            price === "" ||
+            !Number.isFinite(Number(price)) ||
+            Number(price) < 0
+        ) {
+            recommendationCard.hidden = true;
+            return;
+        }
+
+        if (requestController) {
+            requestController.abort();
+        }
+
+        requestController = new AbortController();
+
+        const formData = new FormData();
+
+        formData.append("category_id", categoryId);
+        formData.append("product_name", productName);
+        formData.append("price", price);
+
+        recommendationCard.hidden = false;
+
+        recommendationTitle.textContent =
+            "Checking recommendation...";
+
+        recommendationMessage.textContent =
+            "Comparing your product with Ultimate's active classification rules.";
+
+        try {
+
+            const response = await fetch(
+                "get-product-tier.php",
+                {
+                    method: "POST",
+                    body: formData,
+                    signal: requestController.signal
+                }
+            );
+
+            const result = await response.json();
+
+            if (!response.ok || !result.success) {
+                throw new Error(
+                    result.message || "Recommendation failed."
+                );
+            }
+
+            if (result.recommended_tier) {
+
+                recommendationTitle.textContent =
+                    "Recommended Tier: " + result.recommended_tier;
+
+                recommendationMessage.textContent =
+                    "This is the engine's recommendation only. You remain in control and can select either tier.";
+
+            } else {
+
+                recommendationTitle.textContent =
+                    "No Clear Recommendation Yet";
+
+                recommendationMessage.textContent =
+                    "The current classification rules do not favor either tier clearly. Please choose your tier manually.";
+
+            }
+
+        } catch (error) {
+
+            if (error.name === "AbortError") {
+                return;
+            }
+
+            recommendationTitle.textContent =
+                "Recommendation Unavailable";
+
+            recommendationMessage.textContent =
+                "The recommendation could not be calculated. You can still choose your tier manually.";
+
+        }
+    }
+
+    function scheduleRecommendation() {
+
+        clearTimeout(debounceTimer);
+
+        debounceTimer = setTimeout(
+            updateRecommendation,
+            350
+        );
+    }
+
+    /*
+     * Recheck when the admin changes or completes fields.
+     */
+    form.addEventListener("input", scheduleRecommendation);
+
+    form.addEventListener("change", scheduleRecommendation);
+
+});
+</script>
+
 
 
 </body>

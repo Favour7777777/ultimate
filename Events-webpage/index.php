@@ -1297,6 +1297,7 @@ mysqli_stmt_close($stmt);
      ULTIMATE EVENTS FOOTER
 ========================================= -->
 
+<?php include __DIR__ . "/../includes/royals-category-listings.php"; ?>
 <footer class="events-footer">
 
     <div class="footer-glow"></div>
@@ -1510,4 +1511,3 @@ mysqli_stmt_close($stmt);
     
 </body>
 </html>
-

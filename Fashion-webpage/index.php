@@ -983,6 +983,7 @@
      FASHION FOOTER
 ========================================= -->
 
+<?php include __DIR__ . "/../includes/royals-category-listings.php"; ?>
 <footer class="fashion-footer">
 
 ```
