@@ -79,6 +79,111 @@ $status = "Active";
 
 $errorMessage = "";
 $showSuccessModal = false;
+$demoVideoPath = null;
+$additionalImages = [];
+$galleryInsertError = "";
+$insertServiceGallery = static function($serviceId, $images) use ($conn, &$galleryInsertError){
+    if(empty($images)){
+        return true;
+    }
+
+    $query = "
+        INSERT INTO service_images (service_id, image_path, sort_order)
+        VALUES (?, ?, ?)
+    ";
+    $stmt = mysqli_prepare($conn, $query);
+
+    if(!$stmt){
+        $galleryInsertError = mysqli_error($conn);
+        return false;
+    }
+
+    foreach($images as $sortOrder => $image){
+        mysqli_stmt_bind_param(
+            $stmt,
+            "isi",
+            $serviceId,
+            $image["path"],
+            $sortOrder
+        );
+
+        if(!mysqli_stmt_execute($stmt)){
+            $galleryInsertError = mysqli_stmt_error($stmt);
+            mysqli_stmt_close($stmt);
+            return false;
+        }
+    }
+
+    mysqli_stmt_close($stmt);
+    return true;
+};
+
+$cleanupServiceUploads = static function($imagePath, $videoPath, $galleryImages){
+    foreach(array_filter([$imagePath, $videoPath]) as $path){
+        $fullPath = __DIR__ . "/" . $path;
+        if(file_exists($fullPath)){
+            unlink($fullPath);
+        }
+    }
+
+    foreach($galleryImages as $galleryImage){
+        if(file_exists($galleryImage["full_path"])){
+            unlink($galleryImage["full_path"]);
+        }
+    }
+};
+$persistServiceWithGallery = static function($stmt, $images) use ($conn, $insertServiceGallery, &$galleryInsertError){
+    if(!mysqli_begin_transaction($conn)){
+        return "Failed to start service database transaction: " . mysqli_error($conn);
+    }
+
+    if(!mysqli_stmt_execute($stmt)){
+        $error = mysqli_stmt_error($stmt);
+        mysqli_rollback($conn);
+        return "Failed to add service: " . $error;
+    }
+
+    $serviceId = mysqli_insert_id($conn);
+    if(!$insertServiceGallery($serviceId, $images)){
+        mysqli_rollback($conn);
+        return "Failed to save additional service images: " . $galleryInsertError;
+    }
+
+    if(!mysqli_commit($conn)){
+        $error = mysqli_error($conn);
+        mysqli_rollback($conn);
+        return "Failed to commit service and image records: " . $error;
+    }
+
+    return null;
+};
+
+if($_SERVER["REQUEST_METHOD"] === "POST"){
+    $requestSize = (int) ($_SERVER["CONTENT_LENGTH"] ?? 0);
+    $postMaxSize = trim((string) ini_get("post_max_size"));
+    $postMaxSizeBytes = (int) $postMaxSize;
+    $postMaxSizeUnit = strtolower(substr($postMaxSize, -1));
+
+    if($postMaxSizeUnit === "g"){
+        $postMaxSizeBytes *= 1024 * 1024 * 1024;
+    }elseif($postMaxSizeUnit === "m"){
+        $postMaxSizeBytes *= 1024 * 1024;
+    }elseif($postMaxSizeUnit === "k"){
+        $postMaxSizeBytes *= 1024;
+    }
+
+    if(
+        $requestSize > 0 &&
+        $postMaxSizeBytes > 0 &&
+        $requestSize > $postMaxSizeBytes &&
+        empty($_POST) &&
+        empty($_FILES)
+    ){
+        $errorMessage = "The upload exceeds PHP's post_max_size limit (" .
+            $postMaxSize .
+            "). Increase post_max_size to at least 60M to upload a 50MB video.";
+    }
+}
 
 
 // ==========================================
@@ -225,8 +330,145 @@ if(isset($_POST["add_service"])){
 
                 }else{
 
+                    // OPTIONAL ADDITIONAL SERVICE IMAGES
+                    if(
+                        isset($_FILES["additional_images"]) &&
+                        is_array($_FILES["additional_images"]["name"])
+                    ){
+                        $additionalImageDirectory = __DIR__ . "/uploads/services/additional/";
+                        $additionalImageRelativeDirectory = "uploads/services/additional/";
+                        $additionalImageTypes = [
+                            "image/jpeg" => "jpg",
+                            "image/png" => "png",
+                            "image/webp" => "webp",
+                            "image/gif" => "gif"
+                        ];
+
+                        if(
+                            !is_dir($additionalImageDirectory) &&
+                            !mkdir($additionalImageDirectory, 0755, true)
+                        ){
+                            $errorMessage = "Failed to create the additional service image directory.";
+                        }else{
+                            foreach($_FILES["additional_images"]["name"] as $index => $additionalName){
+                                $uploadError = $_FILES["additional_images"]["error"][$index];
+
+                                if($uploadError === UPLOAD_ERR_NO_FILE){
+                                    continue;
+                                }
+
+                                if($uploadError !== UPLOAD_ERR_OK){
+                                    $errorMessage = "An additional service image failed to upload (upload error " .
+                                        $uploadError .
+                                        ").";
+                                    break;
+                                }
+
+                                $temporaryPath = $_FILES["additional_images"]["tmp_name"][$index];
+                                $fileSize = (int) $_FILES["additional_images"]["size"][$index];
+                                $additionalImageInfo = getimagesize($temporaryPath);
+
+                                if($fileSize > $maxFileSize){
+                                    $errorMessage = "Each additional service image must not exceed 5MB.";
+                                    break;
+                                }
+
+                                if(
+                                    $additionalImageInfo === false ||
+                                    !isset($additionalImageTypes[$additionalImageInfo["mime"]])
+                                ){
+                                    $errorMessage = "Additional images must be valid JPG, PNG, WEBP or GIF files.";
+                                    break;
+                                }
+
+                                $additionalFileName = "service_gallery_" .
+                                    bin2hex(random_bytes(16)) .
+                                    "." .
+                                    $additionalImageTypes[$additionalImageInfo["mime"]];
+                                $additionalFullPath = $additionalImageDirectory . $additionalFileName;
+
+                                if(!move_uploaded_file($temporaryPath, $additionalFullPath)){
+                                    $errorMessage = "Failed to save an additional service image.";
+                                    break;
+                                }
+
+                                $additionalImages[] = [
+                                    "path" => $additionalImageRelativeDirectory . $additionalFileName,
+                                    "full_path" => $additionalFullPath
+                                ];
+                            }
+                        }
+                    }
 
                     // ==================================
+                    // OPTIONAL SERVICE VIDEO UPLOAD
+                    // ==================================
+
+                    if(
+                        isset($_FILES["demo_video"]) &&
+                        $_FILES["demo_video"]["error"] !== UPLOAD_ERR_NO_FILE
+                    ){
+                        if($_FILES["demo_video"]["error"] !== UPLOAD_ERR_OK){
+                            switch($_FILES["demo_video"]["error"]){
+                                case UPLOAD_ERR_INI_SIZE:
+                                    $errorMessage = "The demo video exceeds PHP's upload_max_filesize limit (" .
+                                        ini_get("upload_max_filesize") .
+                                        "). Increase upload_max_filesize to 50M and post_max_size to at least 60M.";
+                                    break;
+                                case UPLOAD_ERR_FORM_SIZE:
+                                    $errorMessage = "The demo video exceeds the form's maximum upload size.";
+                                    break;
+                                case UPLOAD_ERR_PARTIAL:
+                                    $errorMessage = "The demo video was only partially uploaded. Please try again.";
+                                    break;
+                                case UPLOAD_ERR_NO_TMP_DIR:
+                                case UPLOAD_ERR_CANT_WRITE:
+                                    $errorMessage = "The server could not save the uploaded demo video. Check the PHP temporary and upload directories.";
+                                    break;
+                                case UPLOAD_ERR_EXTENSION:
+                                    $errorMessage = "A PHP extension stopped the demo video upload.";
+                                    break;
+                                default:
+                                    $errorMessage = "The demo video upload failed (upload error " .
+                                        $_FILES["demo_video"]["error"] .
+                                        ").";
+                                    break;
+                            }
+                        }elseif($_FILES["demo_video"]["size"] > 50 * 1024 * 1024){
+                            $errorMessage = "The demo video must not exceed 50MB.";
+                        }else{
+                            $videoMimeTypes = [
+                                "video/mp4" => "mp4",
+                                "video/webm" => "webm",
+                                "video/quicktime" => "mov"
+                            ];
+                            $finfo = new finfo(FILEINFO_MIME_TYPE);
+                            $videoMime = $finfo->file($_FILES["demo_video"]["tmp_name"]);
+
+                            if(!isset($videoMimeTypes[$videoMime])){
+                                $errorMessage = "Only MP4, WEBM and MOV videos are allowed.";
+                            }else{
+                                $videoDirectory = __DIR__ . "/uploads/services/videos/";
+                                if(!is_dir($videoDirectory) && !mkdir($videoDirectory, 0755, true)){
+                                    $errorMessage = "Failed to create the demo video upload directory.";
+                                }else{
+                                    $videoName = "demo_" . bin2hex(random_bytes(16)) . "." . $videoMimeTypes[$videoMime];
+                                    $videoFullPath = $videoDirectory . $videoName;
+
+                                    if(move_uploaded_file($_FILES["demo_video"]["tmp_name"], $videoFullPath)){
+                                        $demoVideoPath = "uploads/services/videos/" . $videoName;
+                                    }else{
+                                        $errorMessage = "Failed to save the demo video.";
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if($errorMessage !== ""){
+                        $cleanupServiceUploads($databaseImagePath, $demoVideoPath, $additionalImages);
+                    }else{
+
                     // INSERT SERVICE INTO DATABASE
                     // ==================================
 
@@ -244,16 +486,17 @@ if(isset($_POST["add_service"])){
                                 duration,
                                 service_type,
                                 image,
+                                demo_video,
                                 status
                             )
-                            VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)
+                            VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)
                         ";
 
                         $stmt = mysqli_prepare($conn, $insertQuery);
 
                         if(!$stmt){
 
-                            unlink($targetPath);
+                            $cleanupServiceUploads($databaseImagePath, $demoVideoPath, $additionalImages);
 
                             $errorMessage =
                                 "Database error: " .
@@ -263,7 +506,7 @@ if(isset($_POST["add_service"])){
 
                             mysqli_stmt_bind_param(
                                 $stmt,
-                                "isssdssss",
+                                "isssdsssss",
                                 $categoryId,
                                 $tier,
                                 $serviceName,
@@ -272,11 +515,12 @@ if(isset($_POST["add_service"])){
                                 $duration,
                                 $serviceType,
                                 $databaseImagePath,
+                                $demoVideoPath,
                                 $status
                             );
 
-                            if(mysqli_stmt_execute($stmt)){
-
+                            $saveError = $persistServiceWithGallery($stmt, $additionalImages);
+                            if($saveError === null){
                                 $showSuccessModal = true;
 
                                 $categoryId = "";
@@ -288,14 +532,9 @@ if(isset($_POST["add_service"])){
                                 $tier = "";
                                 $serviceType = "";
                                 $status = "Active";
-
                             }else{
-
-                                unlink($targetPath);
-
-                                $errorMessage =
-                                    "Failed to add service: " .
-                                    mysqli_stmt_error($stmt);
+                                $errorMessage = $saveError;
+                                $cleanupServiceUploads($databaseImagePath, $demoVideoPath, $additionalImages);
                             }
 
                             mysqli_stmt_close($stmt);
@@ -320,16 +559,17 @@ if(isset($_POST["add_service"])){
                                 duration,
                                 service_type,
                                 image,
+                                demo_video,
                                 status
                             )
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         ";
 
                         $stmt = mysqli_prepare($conn, $insertQuery);
 
                         if(!$stmt){
 
-                            unlink($targetPath);
+                            $cleanupServiceUploads($databaseImagePath, $demoVideoPath, $additionalImages);
 
                             $errorMessage =
                                 "Database error: " .
@@ -339,7 +579,7 @@ if(isset($_POST["add_service"])){
 
                             mysqli_stmt_bind_param(
                                 $stmt,
-                                "isssddssss",
+                                "isssddsssss",
                                 $categoryId,
                                 $tier,
                                 $serviceName,
@@ -349,11 +589,12 @@ if(isset($_POST["add_service"])){
                                 $duration,
                                 $serviceType,
                                 $databaseImagePath,
+                                $demoVideoPath,
                                 $status
                             );
 
-                            if(mysqli_stmt_execute($stmt)){
-
+                            $saveError = $persistServiceWithGallery($stmt, $additionalImages);
+                            if($saveError === null){
                                 $showSuccessModal = true;
 
                                 $categoryId = "";
@@ -364,18 +605,14 @@ if(isset($_POST["add_service"])){
                                 $duration = "";
                                 $serviceType = "";
                                 $status = "Active";
-
                             }else{
-
-                                unlink($targetPath);
-
-                                $errorMessage =
-                                    "Failed to add service: " .
-                                    mysqli_stmt_error($stmt);
+                                $errorMessage = $saveError;
+                                $cleanupServiceUploads($databaseImagePath, $demoVideoPath, $additionalImages);
                             }
 
                             mysqli_stmt_close($stmt);
                         }
+                    }
                     }
                 }
             }
@@ -1103,6 +1340,57 @@ if(isset($_POST["add_service"])){
                             </div>
 
 
+                            <!-- ADDITIONAL SERVICE IMAGES -->
+
+                            <div class="form-group">
+
+                                <label>
+                                    Additional Service Images
+                                </label>
+
+                                <div class="image-upload">
+
+                                    <input
+                                        type="file"
+                                        name="additional_images[]"
+                                        accept="image/jpeg,image/png,image/webp,image/gif"
+                                        multiple
+                                    >
+
+                                    <span class="form-hint">
+                                        Optional. JPG, PNG, WEBP or GIF. Maximum 5MB each.
+                                    </span>
+
+                                </div>
+
+                            </div>
+
+
+                            <!-- OPTIONAL DEMO VIDEO -->
+
+                            <div class="form-group">
+
+                                <label>
+                                    Service Demo Video
+                                </label>
+
+                                <div class="image-upload">
+
+                                    <input
+                                        type="file"
+                                        name="demo_video"
+                                        accept="video/mp4,video/webm,video/quicktime"
+                                    >
+
+                                    <span class="form-hint">
+                                        MP4, WEBM or MOV. Optional, maximum 50MB.
+                                    </span>
+
+                                </div>
+
+                            </div>
+
+
                             <!-- DESCRIPTION -->
 
                             <div class="form-group full">
@@ -1369,4 +1657,3 @@ document.addEventListener("DOMContentLoaded", function () {
 </body>
 
 </html>
-

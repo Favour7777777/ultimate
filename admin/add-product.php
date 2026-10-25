@@ -31,6 +31,33 @@ $success = false;
 $error = "";
 $recommendedTier = null;
 
+if ($_SERVER["REQUEST_METHOD"] === "POST") {
+    $requestSize = (int) ($_SERVER["CONTENT_LENGTH"] ?? 0);
+    $postMaxSize = trim((string) ini_get("post_max_size"));
+    $postMaxSizeBytes = (int) $postMaxSize;
+    $postMaxSizeUnit = strtolower(substr($postMaxSize, -1));
+
+    if ($postMaxSizeUnit === "g") {
+        $postMaxSizeBytes *= 1024 * 1024 * 1024;
+    } elseif ($postMaxSizeUnit === "m") {
+        $postMaxSizeBytes *= 1024 * 1024;
+    } elseif ($postMaxSizeUnit === "k") {
+        $postMaxSizeBytes *= 1024;
+    }
+
+    if (
+        $requestSize > 0 &&
+        $postMaxSizeBytes > 0 &&
+        $requestSize > $postMaxSizeBytes &&
+        empty($_POST) &&
+        empty($_FILES)
+    ) {
+        $error = "The upload exceeds PHP's post_max_size limit (" .
+            $postMaxSize .
+            "). Increase post_max_size to at least 350M to upload a 250MB video and additional images.";
+    }
+}
+
 /* =========================================
    FETCH ALL CATEGORIES
 ========================================= */
@@ -127,6 +154,7 @@ if (isset($_POST["add_product"])) {
         ========================================= */
 
         $image = "";
+        $additionalImages = [];
 
         if (
             isset($_FILES["image"]) &&
@@ -224,10 +252,201 @@ if (isset($_POST["add_product"])) {
 
         }
 
+        /* =========================================
+           ADDITIONAL PRODUCT IMAGE UPLOADS
+        ========================================= */
+
+        if (
+            empty($error) &&
+            isset($_FILES["additional_images"]) &&
+            is_array($_FILES["additional_images"]["name"])
+        ) {
+            $additionalImageFolder = __DIR__ . "/uploads/products/additional/";
+            $additionalImageRelativeFolder = "uploads/products/additional/";
+
+            if (
+                !is_dir($additionalImageFolder) &&
+                !mkdir($additionalImageFolder, 0755, true)
+            ) {
+                $error = "Failed to create the additional product image upload directory.";
+            } else {
+                $allowedAdditionalImageTypes = [
+                    "image/jpeg" => "jpg",
+                    "image/png" => "png",
+                    "image/webp" => "webp",
+                    "image/gif" => "gif"
+                ];
+
+                foreach ($_FILES["additional_images"]["name"] as $index => $fileName) {
+                    $uploadError = $_FILES["additional_images"]["error"][$index];
+
+                    if ($uploadError === UPLOAD_ERR_NO_FILE) {
+                        continue;
+                    }
+
+                    if ($uploadError !== UPLOAD_ERR_OK) {
+                        $error = "An additional product image failed to upload (upload error " .
+                            $uploadError .
+                            ").";
+                        break;
+                    }
+
+                    $temporaryPath = $_FILES["additional_images"]["tmp_name"][$index];
+                    $fileSize = (int) $_FILES["additional_images"]["size"][$index];
+
+                    if ($fileSize > 5 * 1024 * 1024) {
+                        $error = "Each additional product image must not exceed 5MB.";
+                        break;
+                    }
+
+                    $imageInfo = getimagesize($temporaryPath);
+
+                    if ($imageInfo === false) {
+                        $error = "An additional uploaded file is not a valid image.";
+                        break;
+                    }
+
+                    $mimeType = $imageInfo["mime"];
+
+                    if (!isset($allowedAdditionalImageTypes[$mimeType])) {
+                        $error = "Additional images must be JPG, PNG, WEBP or GIF files.";
+                        break;
+                    }
+
+                    $additionalImageName = "product_gallery_" .
+                        bin2hex(random_bytes(16)) .
+                        "." .
+                        $allowedAdditionalImageTypes[$mimeType];
+                    $additionalImageFullPath = $additionalImageFolder . $additionalImageName;
+
+                    if (!move_uploaded_file($temporaryPath, $additionalImageFullPath)) {
+                        $error = "Failed to save an additional product image.";
+                        break;
+                    }
+
+                    $additionalImages[] = [
+                        "path" => $additionalImageRelativeFolder . $additionalImageName,
+                        "full_path" => $additionalImageFullPath
+                    ];
+                }
+            }
+        }
+
+
+/* =========================================
+   OPTIONAL DEMO VIDEO UPLOAD
+========================================= */
+
+        $demo_video = null;
+
+        if (
+            isset($_FILES["demo_video"]) &&
+            $_FILES["demo_video"]["error"] !== UPLOAD_ERR_NO_FILE &&
+            empty($error)
+        ) {
+
+            if ($_FILES["demo_video"]["error"] !== UPLOAD_ERR_OK) {
+
+                switch ($_FILES["demo_video"]["error"]) {
+                    case UPLOAD_ERR_INI_SIZE:
+                        $error = "The demo video exceeds PHP's upload_max_filesize limit (" .
+                            ini_get("upload_max_filesize") .
+                            "). Increase upload_max_filesize to 250M and post_max_size to at least 350M, then restart Apache.";
+                        break;
+                    case UPLOAD_ERR_FORM_SIZE:
+                        $error = "The demo video exceeds the form's maximum upload size.";
+                        break;
+                    case UPLOAD_ERR_PARTIAL:
+                        $error = "The demo video was only partially uploaded. Please try again.";
+                        break;
+                    case UPLOAD_ERR_NO_TMP_DIR:
+                    case UPLOAD_ERR_CANT_WRITE:
+                        $error = "The server could not save the uploaded demo video. Check the PHP temporary and upload directories.";
+                        break;
+                    case UPLOAD_ERR_EXTENSION:
+                        $error = "A PHP extension stopped the demo video upload.";
+                        break;
+                    default:
+                        $error = "The demo video upload failed (upload error " .
+                            $_FILES["demo_video"]["error"] .
+                            ").";
+                        break;
+                }
+
+            } elseif (
+                $_FILES["demo_video"]["size"] > 250 * 1024 * 1024
+            ) {
+
+                $error = "The demo video must not exceed 250MB.";
+
+            } else {
+
+                $videoMimeTypes = [
+                    "video/mp4"       => "mp4",
+                    "video/webm"      => "webm",
+                    "video/quicktime" => "mov"
+                ];
+
+                $finfo = new finfo(FILEINFO_MIME_TYPE);
+
+                $videoMime = $finfo->file(
+                    $_FILES["demo_video"]["tmp_name"]
+                );
+
+                if (!isset($videoMimeTypes[$videoMime])) {
+
+                    $error = "Only MP4, WEBM and MOV videos are allowed.";
+
+                } else {
+
+                    $videoFolder = "uploads/products/videos/";
+
+                    if (!is_dir($videoFolder)) {
+                        mkdir($videoFolder, 0755, true);
+                    }
+
+                    $videoName = "demo_" . bin2hex(random_bytes(16))
+                        . "." . $videoMimeTypes[$videoMime];
+
+                    $videoDestination = $videoFolder . $videoName;
+
+                    if (
+                        move_uploaded_file(
+                            $_FILES["demo_video"]["tmp_name"],
+                            $videoDestination
+                        )
+                    ) {
+
+                        $demo_video = $videoDestination;
+
+                    } else {
+
+                        $error = "Failed to save the demo video.";
+
+                    }
+                }
+            }
+        }
+
+        if (!empty($error) && !empty($image) && file_exists($image)) {
+            unlink($image);
+        }
+
+        if (!empty($error)) {
+            foreach ($additionalImages as $additionalImage) {
+                if (file_exists($additionalImage["full_path"])) {
+                    unlink($additionalImage["full_path"]);
+                }
+            }
+        }
+
 
         /* =========================================
            INSERT INTO DATABASE
         ========================================= */
+
+
+
 
         if (empty($error)) {
 
@@ -251,16 +470,17 @@ if (isset($_POST["add_product"])) {
                         brand,
                         specifications,
                         image,
+                        demo_video,
                         status
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ";
 
                 $stmt = mysqli_prepare($conn, $sql);
 
                 mysqli_stmt_bind_param(
                     $stmt,
-                    "isssddisssss",
+                    "isssddissssss",
                     $category_id,
                     $tier,
                     $product_name,
@@ -272,6 +492,7 @@ if (isset($_POST["add_product"])) {
                     $brand,
                     $specifications,
                     $image,
+                    $demo_video,
                     $status
                 );
 
@@ -295,16 +516,17 @@ if (isset($_POST["add_product"])) {
                         brand,
                         specifications,
                         image,
+                        demo_video,
                         status
                     )
-                    VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)
                 ";
 
                 $stmt = mysqli_prepare($conn, $sql);
 
                 mysqli_stmt_bind_param(
                     $stmt,
-                    "isssdisssss",
+                    "isssdissssss",
                     $category_id,
                     $tier,
                     $product_name,
@@ -315,6 +537,7 @@ if (isset($_POST["add_product"])) {
                     $brand,
                     $specifications,
                     $image,
+                    $demo_video,
                     $status
                 );
             }
@@ -324,28 +547,82 @@ if (isset($_POST["add_product"])) {
                EXECUTE INSERT
             ========================================= */
 
-            if (mysqli_stmt_execute($stmt)) {
-
-                $success = true;
-
+            if (!$stmt) {
+                $error = "Failed to prepare product insert: " . mysqli_error($conn);
+            } elseif (!mysqli_begin_transaction($conn)) {
+                $error = "Failed to start the product database transaction: " . mysqli_error($conn);
             } else {
+                if (!mysqli_stmt_execute($stmt)) {
+                    $error = "Failed to add product: " . mysqli_stmt_error($stmt);
+                    mysqli_rollback($conn);
+                } else {
+                    $productId = mysqli_insert_id($conn);
+                    $galleryInsertSucceeded = true;
 
-                $error = "Failed to add product: " . mysqli_error($conn);
+                    if (!empty($additionalImages)) {
+                        $gallerySql = "
+                            INSERT INTO product_images (product_id, image_path, sort_order)
+                            VALUES (?, ?, ?)
+                        ";
+                        $galleryStmt = mysqli_prepare($conn, $gallerySql);
 
-                /*
-                 * If database insertion fails after
-                 * uploading the image, remove the
-                 * unused image.
-                 */
+                        if (!$galleryStmt) {
+                            $error = "Failed to prepare additional product image records: " .
+                                mysqli_error($conn);
+                            $galleryInsertSucceeded = false;
+                        } else {
+                            foreach ($additionalImages as $sortOrder => $additionalImage) {
+                                mysqli_stmt_bind_param(
+                                    $galleryStmt,
+                                    "isi",
+                                    $productId,
+                                    $additionalImage["path"],
+                                    $sortOrder
+                                );
 
-                if (!empty($image) && file_exists($image)) {
+                                if (!mysqli_stmt_execute($galleryStmt)) {
+                                    $error = "Failed to save an additional product image record: " .
+                                        mysqli_stmt_error($galleryStmt);
+                                    $galleryInsertSucceeded = false;
+                                    break;
+                                }
+                            }
 
-                    unlink($image);
+                            mysqli_stmt_close($galleryStmt);
+                        }
+                    }
 
+                    if ($galleryInsertSucceeded && mysqli_commit($conn)) {
+                        $success = true;
+                    } else {
+                        if ($galleryInsertSucceeded) {
+                            $error = "Failed to commit the product and image records: " .
+                                mysqli_error($conn);
+                        }
+                        mysqli_rollback($conn);
+                    }
                 }
             }
 
-            mysqli_stmt_close($stmt);
+            if (!$success) {
+                if (!empty($image) && file_exists($image)) {
+                    unlink($image);
+                }
+
+                if (!empty($demo_video) && file_exists($demo_video)) {
+                    unlink($demo_video);
+                }
+
+                foreach ($additionalImages as $additionalImage) {
+                    if (file_exists($additionalImage["full_path"])) {
+                        unlink($additionalImage["full_path"]);
+                    }
+                }
+            }
+
+            if ($stmt) {
+                mysqli_stmt_close($stmt);
+            }
         }
     }
 }
@@ -1516,6 +1793,51 @@ if (isset($_POST["add_product"])) {
 
                     </div>
 
+                    <!-- ADDITIONAL PRODUCT IMAGES -->
+
+                    <div class="product-field">
+
+                        <label>
+                            Additional Product Images
+                            <span style="color:#777;">(Optional)</span>
+                        </label>
+
+                        <input
+                            type="file"
+                            name="additional_images[]"
+                            accept="image/jpeg,image/png,image/webp,image/gif"
+                            multiple
+                        >
+
+                        <span class="image-help">
+                            JPG, PNG, WEBP or GIF — maximum 5MB each.
+                        </span>
+
+                    </div>
+
+
+                    <!-- PRODUCT DEMO VIDEO -->
+
+                    <div class="product-field">
+
+                        <label>
+                            Product Demo Video
+                            <span style="color:#777;">(Optional)</span>
+                        </label>
+
+                        <input
+                            type="file"
+                            name="demo_video"
+                            accept="video/mp4,video/webm,video/quicktime"
+                        >
+
+                        <span class="image-help">
+                            MP4, WEBM or MOV — optional product demonstration video, maximum 250MB.
+                        </span>
+
+                    </div>
+
+
 
                     <!-- DESCRIPTION -->
 
@@ -1691,7 +2013,7 @@ if (isset($_POST["add_product"])) {
 <?php endif; ?>
 
 
-```html
+
 <script>
 document.addEventListener("DOMContentLoaded", function () {
 
@@ -1851,4 +2173,3 @@ document.addEventListener("DOMContentLoaded", function () {
 </body>
 
 </html>
-

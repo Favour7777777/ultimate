@@ -72,6 +72,7 @@ if(
 
 $productQuery = "
     SELECT
+        id,
         product_name,
         description,
         price,
@@ -163,7 +164,10 @@ if(!$serviceResult){
         <?php if(mysqli_num_rows($productResult) > 0): ?>
             <div class="royals-listings-grid">
                 <?php while($product = mysqli_fetch_assoc($productResult)): ?>
-                    <article class="royals-listing-card">
+                    <a
+                        class="royals-listing-card"
+                        href="../product-details.php?id=<?= (int)$product["id"]; ?>"
+                    >
                         <?php if(!empty($product["image"])): ?>
                             <img
                                 src="../admin/<?= htmlspecialchars($product["image"], ENT_QUOTES, "UTF-8"); ?>"
@@ -183,7 +187,7 @@ if(!$serviceResult){
                                 <?php endif; ?>
                             </strong>
                         </div>
-                    </article>
+                    </a>
                 <?php endwhile; ?>
             </div>
         <?php else: ?>

@@ -57,6 +57,24 @@ if(mysqli_num_rows($productResult) === 0){
 
 $product = mysqli_fetch_assoc($productResult);
 
+$galleryQuery = "
+    SELECT id, image_path, sort_order
+    FROM product_images
+    WHERE product_id = ?
+    ORDER BY sort_order ASC, id ASC
+";
+$galleryStmt = mysqli_prepare($conn, $galleryQuery);
+
+if(!$galleryStmt){
+    die("Failed to prepare product image query: " . mysqli_error($conn));
+}
+
+mysqli_stmt_bind_param($galleryStmt, "i", $productId);
+mysqli_stmt_execute($galleryStmt);
+$galleryResult = mysqli_stmt_get_result($galleryStmt);
+$productImages = mysqli_fetch_all($galleryResult, MYSQLI_ASSOC);
+mysqli_stmt_close($galleryStmt);
+
 
 // --------------------------------------------------
 // FETCH CATEGORIES
@@ -169,6 +187,20 @@ if(isset($_POST["update_product"])){
 
     $newImage = $product["image"];
 
+    $newDemoVideo = $product["demo_video"] ?? null;
+    $newAdditionalImages = [];
+    $removedAdditionalImages = [];
+    $postedRemoveImageIds = $_POST["remove_gallery_images"] ?? [];
+    if(!is_array($postedRemoveImageIds)){
+        $postedRemoveImageIds = [];
+    }
+    $removeImageIds = array_values(array_unique(array_filter(
+        array_map("intval", $postedRemoveImageIds),
+        static function($imageId){
+            return $imageId > 0;
+        }
+    )));
+
     if($error === "" && isset($_FILES["image"]) && $_FILES["image"]["error"] !== UPLOAD_ERR_NO_FILE){
 
         $uploadDirectory = __DIR__ . "/uploads/products/";
@@ -250,6 +282,180 @@ if(isset($_POST["update_product"])){
 
     }
 
+    // ----------------------------------------------
+    // ADDITIONAL PRODUCT IMAGES
+    // ----------------------------------------------
+
+    if(
+        $error === "" &&
+        isset($_FILES["additional_images"]) &&
+        is_array($_FILES["additional_images"]["name"])
+    ){
+        $additionalImageDirectory = __DIR__ . "/uploads/products/additional/";
+        $additionalImageRelativeDirectory = "uploads/products/additional/";
+        $allowedImageTypes = [
+            "image/jpeg" => "jpg",
+            "image/png" => "png",
+            "image/webp" => "webp",
+            "image/gif" => "gif"
+        ];
+
+        if(
+            !is_dir($additionalImageDirectory) &&
+            !mkdir($additionalImageDirectory, 0755, true)
+        ){
+            $error = "Failed to create the additional product image upload directory.";
+        }else{
+            foreach($_FILES["additional_images"]["name"] as $index => $fileName){
+                $uploadError = $_FILES["additional_images"]["error"][$index];
+
+                if($uploadError === UPLOAD_ERR_NO_FILE){
+                    continue;
+                }
+
+                if($uploadError !== UPLOAD_ERR_OK){
+                    $error = "An additional product image failed to upload (upload error " .
+                        $uploadError .
+                        ").";
+                    break;
+                }
+
+                $temporaryPath = $_FILES["additional_images"]["tmp_name"][$index];
+                $fileSize = (int) $_FILES["additional_images"]["size"][$index];
+
+                if($fileSize > 5 * 1024 * 1024){
+                    $error = "Each additional product image must not exceed 5MB.";
+                    break;
+                }
+
+                $imageInfo = getimagesize($temporaryPath);
+
+                if($imageInfo === false || !isset($allowedImageTypes[$imageInfo["mime"]])){
+                    $error = "Additional images must be valid JPG, PNG, WEBP or GIF files.";
+                    break;
+                }
+
+                $imageName = "product_gallery_" .
+                    bin2hex(random_bytes(16)) .
+                    "." .
+                    $allowedImageTypes[$imageInfo["mime"]];
+                $imageFullPath = $additionalImageDirectory . $imageName;
+
+                if(!move_uploaded_file($temporaryPath, $imageFullPath)){
+                    $error = "Failed to save an additional product image.";
+                    break;
+                }
+
+                $newAdditionalImages[] = [
+                    "path" => $additionalImageRelativeDirectory . $imageName,
+                    "full_path" => $imageFullPath
+                ];
+            }
+        }
+    }
+
+
+    // ----------------------------------------------
+    // DEMO VIDEO
+    // ----------------------------------------------
+
+    if($error === "" && isset($_POST["remove_demo_video"])){
+
+        $newDemoVideo = null;
+
+    }
+
+    if($error === "" && isset($_FILES["demo_video"]) && $_FILES["demo_video"]["error"] !== UPLOAD_ERR_NO_FILE){
+
+        if($_FILES["demo_video"]["error"] !== UPLOAD_ERR_OK){
+
+            $error = "The demo video upload failed. Please try again.";
+
+        }
+
+        elseif($_FILES["demo_video"]["size"] > 50 * 1024 * 1024){
+
+            $error = "The demo video must not exceed 50MB.";
+
+        }
+
+        else{
+
+            $videoMimeTypes = [
+                "video/mp4" => "mp4",
+                "video/webm" => "webm",
+                "video/quicktime" => "mov"
+            ];
+
+            $finfo = new finfo(FILEINFO_MIME_TYPE);
+            $videoMime = $finfo->file($_FILES["demo_video"]["tmp_name"]);
+
+            if(!isset($videoMimeTypes[$videoMime])){
+
+                $error = "Only MP4, WEBM and MOV videos are allowed.";
+
+            }
+
+            else{
+
+                $videoDirectory = __DIR__ . "/uploads/products/videos/";
+
+                if(!is_dir($videoDirectory) && !mkdir($videoDirectory, 0755, true)){
+
+                    $error = "Failed to create the demo video upload directory.";
+
+                }
+
+                else{
+
+                    $videoName = "demo_" . bin2hex(random_bytes(16)) . "." . $videoMimeTypes[$videoMime];
+                    $videoDestination = $videoDirectory . $videoName;
+
+                    if(move_uploaded_file($_FILES["demo_video"]["tmp_name"], $videoDestination)){
+
+                        $newDemoVideo = "uploads/products/videos/" . $videoName;
+
+                    }
+
+                    else{
+
+                        $error = "Failed to save the demo video.";
+
+                    }
+
+                }
+
+            }
+
+        }
+
+    }
+
+
+    if(
+        $error !== "" &&
+        $newImage !== $product["image"] &&
+        !empty($newImage)
+    ){
+
+        $newImagePath = __DIR__ . "/" . $newImage;
+
+        if(file_exists($newImagePath)){
+
+            unlink($newImagePath);
+
+        }
+
+    }
+
+    if($error !== ""){
+        foreach($newAdditionalImages as $additionalImage){
+            if(file_exists($additionalImage["full_path"])){
+                unlink($additionalImage["full_path"]);
+            }
+        }
+    }
+
 
     // ----------------------------------------------
     // UPDATE DATABASE
@@ -275,6 +481,7 @@ if(isset($_POST["update_product"])){
                     brand = ?,
                     specifications = ?,
                     image = ?,
+                    demo_video = ?,
                     status = ?
                 WHERE id = ?
             ";
@@ -283,7 +490,7 @@ if(isset($_POST["update_product"])){
 
             mysqli_stmt_bind_param(
                 $stmt,
-                "isssddisssssi",
+                "isssddissssssi",
                 $category_id,
                 $tier,
                 $product_name,
@@ -295,6 +502,7 @@ if(isset($_POST["update_product"])){
                 $brand,
                 $specifications,
                 $newImage,
+                $newDemoVideo,
                 $status,
                 $productId
             );
@@ -317,6 +525,7 @@ if(isset($_POST["update_product"])){
                     brand = ?,
                     specifications = ?,
                     image = ?,
+                    demo_video = ?,
                     status = ?
                 WHERE id = ?
             ";
@@ -325,7 +534,7 @@ if(isset($_POST["update_product"])){
 
             mysqli_stmt_bind_param(
                 $stmt,
-                "isssdisssssi",
+                "isssdissssssi",
                 $category_id,
                 $tier,
                 $product_name,
@@ -336,6 +545,7 @@ if(isset($_POST["update_product"])){
                 $brand,
                 $specifications,
                 $newImage,
+                $newDemoVideo,
                 $status,
                 $productId
             );
@@ -343,7 +553,112 @@ if(isset($_POST["update_product"])){
         }
 
 
-        if(mysqli_stmt_execute($stmt)){
+        if(!mysqli_begin_transaction($conn)){
+            $error = "Failed to start the product update transaction: " . mysqli_error($conn);
+            foreach($newAdditionalImages as $additionalImage){
+                if(file_exists($additionalImage["full_path"])){
+                    unlink($additionalImage["full_path"]);
+                }
+            }
+            if($newImage !== $product["image"] && !empty($newImage)){
+                $newImagePath = __DIR__ . "/" . $newImage;
+                if(file_exists($newImagePath)){
+                    unlink($newImagePath);
+                }
+            }
+            if(
+                $newDemoVideo !== ($product["demo_video"] ?? null) &&
+                !empty($newDemoVideo)
+            ){
+                $newVideoPath = __DIR__ . "/" . $newDemoVideo;
+                if(file_exists($newVideoPath)){
+                    unlink($newVideoPath);
+                }
+            }
+        }elseif(mysqli_stmt_execute($stmt)){
+            $galleryUpdateSucceeded = true;
+            $imageById = [];
+            foreach($productImages as $productImage){
+                $imageById[(int) $productImage["id"]] = $productImage;
+            }
+
+            if(!empty($removeImageIds)){
+                $removeGalleryQuery = "
+                    DELETE FROM product_images
+                    WHERE id = ? AND product_id = ?
+                ";
+                $removeGalleryStmt = mysqli_prepare($conn, $removeGalleryQuery);
+
+                if(!$removeGalleryStmt){
+                    $error = "Failed to prepare additional image removal: " . mysqli_error($conn);
+                    $galleryUpdateSucceeded = false;
+                }else{
+                    foreach($removeImageIds as $removeImageId){
+                        if(!isset($imageById[$removeImageId])){
+                            continue;
+                        }
+
+                        mysqli_stmt_bind_param(
+                            $removeGalleryStmt,
+                            "ii",
+                            $removeImageId,
+                            $productId
+                        );
+
+                        if(!mysqli_stmt_execute($removeGalleryStmt)){
+                            $error = "Failed to remove an additional product image: " .
+                                mysqli_stmt_error($removeGalleryStmt);
+                            $galleryUpdateSucceeded = false;
+                            break;
+                        }
+
+                        $removedAdditionalImages[] = $imageById[$removeImageId];
+                    }
+
+                    mysqli_stmt_close($removeGalleryStmt);
+                }
+            }
+
+            if($galleryUpdateSucceeded && !empty($newAdditionalImages)){
+                $nextSortOrder = 0;
+                foreach($productImages as $productImage){
+                    $nextSortOrder = max($nextSortOrder, (int) $productImage["sort_order"] + 1);
+                }
+
+                $insertGalleryQuery = "
+                    INSERT INTO product_images (product_id, image_path, sort_order)
+                    VALUES (?, ?, ?)
+                ";
+                $insertGalleryStmt = mysqli_prepare($conn, $insertGalleryQuery);
+
+                if(!$insertGalleryStmt){
+                    $error = "Failed to prepare additional image records: " . mysqli_error($conn);
+                    $galleryUpdateSucceeded = false;
+                }else{
+                    foreach($newAdditionalImages as $additionalImage){
+                        mysqli_stmt_bind_param(
+                            $insertGalleryStmt,
+                            "isi",
+                            $productId,
+                            $additionalImage["path"],
+                            $nextSortOrder
+                        );
+
+                        if(!mysqli_stmt_execute($insertGalleryStmt)){
+                            $error = "Failed to save an additional image record: " .
+                                mysqli_stmt_error($insertGalleryStmt);
+                            $galleryUpdateSucceeded = false;
+                            break;
+                        }
+
+                        $nextSortOrder++;
+                    }
+
+                    mysqli_stmt_close($insertGalleryStmt);
+                }
+            }
+
+            if($galleryUpdateSucceeded && mysqli_commit($conn)){
 
             // Delete old image only when a new image was uploaded
             if(
@@ -356,6 +671,22 @@ if(isset($_POST["update_product"])){
                 if(file_exists($oldImagePath)){
 
                     unlink($oldImagePath);
+
+                }
+
+            }
+
+            // Delete the previous video only after its replacement/removal is saved.
+            if(
+                $newDemoVideo !== ($product["demo_video"] ?? null) &&
+                !empty($product["demo_video"])
+            ){
+
+                $oldVideoPath = __DIR__ . "/" . $product["demo_video"];
+
+                if(file_exists($oldVideoPath)){
+
+                    unlink($oldVideoPath);
 
                 }
 
@@ -375,13 +706,60 @@ if(isset($_POST["update_product"])){
             $product["brand"] = $brand;
             $product["specifications"] = $specifications;
             $product["image"] = $newImage;
+            $product["demo_video"] = $newDemoVideo;
             $product["status"] = $status;
 
-        }
+            foreach($removedAdditionalImages as $removedImage){
+                $removedImagePath = __DIR__ . "/" . $removedImage["image_path"];
+                if(file_exists($removedImagePath)){
+                    unlink($removedImagePath);
+                }
+            }
 
-        else{
+            $galleryStmt = mysqli_prepare($conn, $galleryQuery);
+            if(!$galleryStmt){
+                die("Failed to reload product images: " . mysqli_error($conn));
+            }
+            mysqli_stmt_bind_param($galleryStmt, "i", $productId);
+            mysqli_stmt_execute($galleryStmt);
+            $galleryResult = mysqli_stmt_get_result($galleryStmt);
+            $productImages = mysqli_fetch_all($galleryResult, MYSQLI_ASSOC);
+            mysqli_stmt_close($galleryStmt);
+
+            }else{
+                if($galleryUpdateSucceeded){
+                    $error = "Failed to commit the product update: " . mysqli_error($conn);
+                }
+                mysqli_rollback($conn);
+
+                foreach($newAdditionalImages as $additionalImage){
+                    if(file_exists($additionalImage["full_path"])){
+                        unlink($additionalImage["full_path"]);
+                    }
+                }
+
+                if($newImage !== $product["image"] && !empty($newImage)){
+                    $newImagePath = __DIR__ . "/" . $newImage;
+                    if(file_exists($newImagePath)){
+                        unlink($newImagePath);
+                    }
+                }
+
+                if(
+                    $newDemoVideo !== ($product["demo_video"] ?? null) &&
+                    !empty($newDemoVideo)
+                ){
+                    $newVideoPath = __DIR__ . "/" . $newDemoVideo;
+                    if(file_exists($newVideoPath)){
+                        unlink($newVideoPath);
+                    }
+                }
+            }
+
+        }else{
 
             $error = "Failed to update product: " . mysqli_stmt_error($stmt);
+            mysqli_rollback($conn);
 
             // Remove newly uploaded image if database update failed
             if(
@@ -394,6 +772,22 @@ if(isset($_POST["update_product"])){
                 if(file_exists($newImagePath)){
 
                     unlink($newImagePath);
+
+                }
+
+            }
+
+            // Keep the existing video if the database update fails.
+            if(
+                $newDemoVideo !== ($product["demo_video"] ?? null) &&
+                !empty($newDemoVideo)
+            ){
+
+                $newVideoPath = __DIR__ . "/" . $newDemoVideo;
+
+                if(file_exists($newVideoPath)){
+
+                    unlink($newVideoPath);
 
                 }
 
@@ -1327,6 +1721,51 @@ if(isset($_POST["update_product"])){
                         </div>
 
 
+                        <!-- DEMO VIDEO -->
+
+                        <div class="form-group full">
+
+                            <label>
+                                Product Demo Video
+                            </label>
+
+                            <?php if(!empty($product["demo_video"])): ?>
+
+                                <div class="image-note">Current product demo video</div>
+
+                                <video
+                                    controls
+                                    preload="metadata"
+                                    style="display:block;max-width:100%;width:420px;max-height:280px;margin:8px 0 12px;background:#000;border-radius:8px;"
+                                >
+                                    <source src="<?= htmlspecialchars($product["demo_video"]); ?>">
+                                    Your browser does not support video playback.
+                                </video>
+
+                                <label style="display:flex;align-items:center;gap:8px;margin-bottom:12px;">
+                                    <input type="checkbox" name="remove_demo_video" value="1" style="width:auto;">
+                                    Remove current video
+                                </label>
+
+                            <?php else: ?>
+
+                                <div class="image-note">No demo video uploaded.</div>
+
+                            <?php endif; ?>
+
+                            <input
+                                type="file"
+                                name="demo_video"
+                                accept="video/mp4,video/webm,video/quicktime"
+                            >
+
+                            <div class="image-note">
+                                Upload a video to add or replace it. MP4, WEBM or MOV, maximum 50MB.
+                            </div>
+
+                        </div>
+
+
                         <!-- IMAGE -->
 
                         <div class="form-group full">
@@ -1380,6 +1819,64 @@ if(isset($_POST["update_product"])){
                                 name="image"
                                 accept="image/jpeg,image/png,image/webp,image/gif"
                             >
+
+                        </div>
+
+                        <!-- ADDITIONAL PRODUCT IMAGES -->
+
+                        <div class="form-group full">
+
+                            <label>
+                                Additional Product Images
+                            </label>
+
+                            <?php if(!empty($productImages)): ?>
+
+                                <div class="current-image" style="display:flex;flex-wrap:wrap;gap:16px;">
+
+                                    <?php foreach($productImages as $productImage): ?>
+
+                                        <div style="max-width:170px;">
+
+                                            <img
+                                                src="<?= htmlspecialchars($productImage["image_path"]); ?>"
+                                                alt="Additional product image"
+                                                style="width:150px;height:110px;object-fit:cover;border-radius:10px;"
+                                            >
+
+                                            <label style="display:flex;align-items:center;gap:8px;margin-top:8px;">
+                                                <input
+                                                    type="checkbox"
+                                                    name="remove_gallery_images[]"
+                                                    value="<?= (int) $productImage["id"]; ?>"
+                                                    style="width:auto;"
+                                                >
+                                                Remove this image
+                                            </label>
+
+                                        </div>
+
+                                    <?php endforeach; ?>
+
+                                </div>
+
+                            <?php else: ?>
+
+                                <div class="image-note">No additional product images uploaded.</div>
+
+                            <?php endif; ?>
+
+                            <input
+                                type="file"
+                                name="additional_images[]"
+                                accept="image/jpeg,image/png,image/webp,image/gif"
+                                multiple
+                            >
+
+                            <div class="image-note">
+                                Select additional JPG, PNG, WEBP or GIF images to add. Maximum 5MB each.
+                                Leave empty to keep the current additional images.
+                            </div>
 
                         </div>
 
@@ -1483,4 +1980,3 @@ if(isset($_POST["update_product"])){
 </body>
 
 </html>
-

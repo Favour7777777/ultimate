@@ -108,6 +108,9 @@ $productQuery = "
     FROM products
     WHERE category_id = ?
     AND status = 'Active'
+    AND approval_status = 'Approved'
+    AND availability_status = 'Available'
+    AND (tier <> 'Royals' OR stock_quantity > 0)
     ORDER BY id DESC
 ";
 
@@ -419,6 +422,8 @@ $productResult =
 
         .product-card{
 
+            display:block;
+
             overflow:hidden;
 
             border-radius:17px;
@@ -432,6 +437,10 @@ $productResult =
 
             border:1px solid
                 rgba(255,255,255,.06);
+
+            color:inherit;
+
+            text-decoration:none;
 
             transition:
                 transform .3s ease,
@@ -986,7 +995,10 @@ $productResult =
                 ): ?>
 
 
-                    <article class="product-card">
+                    <a
+                        class="product-card"
+                        href="product-details.php?id=<?= (int)$product["id"]; ?>"
+                    >
 
 
                         <!-- IMAGE -->
@@ -1120,20 +1132,17 @@ $productResult =
 
                             <!-- VIEW PRODUCT -->
 
-                            <a
-                                href="product-details.php?id=<?= (int)$listing["product_detail_id"]; ?>"
-                                class="view-product"
-                            >
+                            <span class="view-product" aria-hidden="true">
 
                                 <i class="fa-solid fa-arrow-right"></i>
 
-                            </a>
+                            </span>
 
 
                         </div>
 
 
-                    </article>
+                    </a>
 
 
                 <?php endwhile; ?>

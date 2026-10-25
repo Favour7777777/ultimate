@@ -32,6 +32,9 @@ $handpickedQuery = "
         ON products.category_id = categories.id
 
     WHERE products.status = 'Active'
+        AND products.approval_status = 'Approved'
+        AND products.availability_status = 'Available'
+        AND (products.tier <> 'Royals' OR products.stock_quantity > 0)
 
     ORDER BY RAND()
 
@@ -367,7 +370,10 @@ CHOOSE YOUR EXPERIENCE
 
             <?php while($product = mysqli_fetch_assoc($handpickedResult)): ?>
 
-                <div class="product-card">
+                <a
+                    class="product-card"
+                    href="product-details.php?id=<?= (int)$product['id']; ?>"
+                >
 
                     <div class="product-image">
 
@@ -434,16 +440,13 @@ CHOOSE YOUR EXPERIENCE
 
                         <!-- Details -->
 
-                        <a
-                            href="#"
-                            class="details-btn"
-                        >
+                        <span class="details-btn">
                             View Details
-                        </a>
-
-                    </div>
+                        </span>
 
                 </div>
+
+                </a>
 
             <?php endwhile; ?>
 

@@ -52,6 +52,26 @@ if(!$service){
     exit();
 }
 
+$serviceImagesQuery = "
+    SELECT id, image_path, sort_order
+    FROM service_images
+    WHERE service_id = ?
+    ORDER BY sort_order ASC, id ASC
+";
+$serviceImagesStmt = mysqli_prepare($conn, $serviceImagesQuery);
+
+if(!$serviceImagesStmt){
+    die("Failed to prepare service image query: " . mysqli_error($conn));
+}
+
+mysqli_stmt_bind_param($serviceImagesStmt, "i", $serviceId);
+if(!mysqli_stmt_execute($serviceImagesStmt)){
+    die("Failed to load service images: " . mysqli_stmt_error($serviceImagesStmt));
+}
+$serviceImagesResult = mysqli_stmt_get_result($serviceImagesStmt);
+$serviceImages = mysqli_fetch_all($serviceImagesResult, MYSQLI_ASSOC);
+mysqli_stmt_close($serviceImagesStmt);
+
 
 // FETCH CATEGORIES
 $categoryQuery = "
@@ -89,6 +109,92 @@ if($serviceTypeColumn){
     $serviceTypes = $matches[1];
 }
 
+$errors = [];
+$success = false;
+$serviceGalleryError = "";
+$applyServiceGalleryChanges = static function(
+    $serviceId,
+    $removeIds,
+    $newImages,
+    $existingImages,
+    &$removedImages,
+    &$errorMessage
+) use ($conn){
+    $imagesById = [];
+    foreach($existingImages as $image){
+        $imagesById[(int) $image["id"]] = $image;
+    }
+
+    if(!empty($removeIds)){
+        $deleteQuery = "
+            DELETE FROM service_images
+            WHERE id = ? AND service_id = ?
+        ";
+        $deleteStmt = mysqli_prepare($conn, $deleteQuery);
+
+        if(!$deleteStmt){
+            $errorMessage = mysqli_error($conn);
+            return false;
+        }
+
+        foreach($removeIds as $imageId){
+            if(!isset($imagesById[$imageId])){
+                continue;
+            }
+
+            mysqli_stmt_bind_param($deleteStmt, "ii", $imageId, $serviceId);
+            if(!mysqli_stmt_execute($deleteStmt)){
+                $errorMessage = mysqli_stmt_error($deleteStmt);
+                mysqli_stmt_close($deleteStmt);
+                return false;
+            }
+
+            $removedImages[] = $imagesById[$imageId];
+        }
+
+        mysqli_stmt_close($deleteStmt);
+    }
+
+    if(!empty($newImages)){
+        $sortOrder = 0;
+        foreach($existingImages as $image){
+            $sortOrder = max($sortOrder, (int) $image["sort_order"] + 1);
+        }
+
+        $insertQuery = "
+            INSERT INTO service_images (service_id, image_path, sort_order)
+            VALUES (?, ?, ?)
+        ";
+        $insertStmt = mysqli_prepare($conn, $insertQuery);
+
+        if(!$insertStmt){
+            $errorMessage = mysqli_error($conn);
+            return false;
+        }
+
+        foreach($newImages as $image){
+            mysqli_stmt_bind_param(
+                $insertStmt,
+                "isi",
+                $serviceId,
+                $image["path"],
+                $sortOrder
+            );
+
+            if(!mysqli_stmt_execute($insertStmt)){
+                $errorMessage = mysqli_stmt_error($insertStmt);
+                mysqli_stmt_close($insertStmt);
+                return false;
+            }
+
+            $sortOrder++;
+        }
+
+        mysqli_stmt_close($insertStmt);
+    }
+
+    return true;
+};
 
 // FORM PROCESSING
 if(isset($_POST["update_service"])){
@@ -102,9 +208,6 @@ if(isset($_POST["update_service"])){
     $duration = trim($_POST["duration"] ?? "");
     $serviceType = $_POST["service_type"] ?? "";
     $status = $_POST["status"] ?? "";
-
-    $errors = [];
-
 
     // VALIDATION
 
@@ -151,6 +254,28 @@ if(isset($_POST["update_service"])){
 
     $newImageUploaded = false;
     $newImagePath = $service["image"];
+    $newDemoVideo = $service["demo_video"] ?? null;
+    $newDemoVideoUploaded = false;
+    $newAdditionalImages = [];
+    $removedAdditionalImages = [];
+    $postedRemoveImageIds = $_POST["remove_gallery_images"] ?? [];
+    if(!is_array($postedRemoveImageIds)){
+        $postedRemoveImageIds = [];
+    }
+    $removeImageIds = array_values(array_unique(array_filter(
+        array_map("intval", $postedRemoveImageIds),
+        static function($imageId){
+            return $imageId > 0;
+        }
+    )));
+    $cleanupNewAdditionalImages = static function() use (&$newAdditionalImages){
+        foreach($newAdditionalImages as $additionalImage){
+            if(file_exists($additionalImage["full_path"])){
+                unlink($additionalImage["full_path"]);
+            }
+        }
+        $newAdditionalImages = [];
+    };
 
 
     if(isset($_FILES["image"]) && $_FILES["image"]["error"] !== UPLOAD_ERR_NO_FILE){
@@ -231,6 +356,137 @@ if(isset($_POST["update_service"])){
         }
     }
 
+    // ADDITIONAL SERVICE IMAGES
+
+    if(
+        empty($errors) &&
+        isset($_FILES["additional_images"]) &&
+        is_array($_FILES["additional_images"]["name"])
+    ){
+        $additionalImageDirectory = __DIR__ . "/uploads/services/additional/";
+        $additionalImageRelativeDirectory = "uploads/services/additional/";
+        $allowedAdditionalTypes = [
+            "image/jpeg" => "jpg",
+            "image/png" => "png",
+            "image/webp" => "webp",
+            "image/gif" => "gif"
+        ];
+
+        if(
+            !is_dir($additionalImageDirectory) &&
+            !mkdir($additionalImageDirectory, 0755, true)
+        ){
+            $errors[] = "Failed to create the additional service image directory.";
+        }else{
+            foreach($_FILES["additional_images"]["name"] as $index => $fileName){
+                $uploadError = $_FILES["additional_images"]["error"][$index];
+
+                if($uploadError === UPLOAD_ERR_NO_FILE){
+                    continue;
+                }
+
+                if($uploadError !== UPLOAD_ERR_OK){
+                    $errors[] = "An additional service image failed to upload (upload error " .
+                        $uploadError .
+                        ").";
+                    break;
+                }
+
+                $temporaryPath = $_FILES["additional_images"]["tmp_name"][$index];
+                $fileSize = (int) $_FILES["additional_images"]["size"][$index];
+                $imageInfo = getimagesize($temporaryPath);
+
+                if($fileSize > 5 * 1024 * 1024){
+                    $errors[] = "Each additional service image must not exceed 5MB.";
+                    break;
+                }
+
+                if($imageInfo === false || !isset($allowedAdditionalTypes[$imageInfo["mime"]])){
+                    $errors[] = "Additional images must be valid JPG, PNG, WEBP or GIF files.";
+                    break;
+                }
+
+                $imageName = "service_gallery_" .
+                    bin2hex(random_bytes(16)) .
+                    "." .
+                    $allowedAdditionalTypes[$imageInfo["mime"]];
+                $imageFullPath = $additionalImageDirectory . $imageName;
+
+                if(!move_uploaded_file($temporaryPath, $imageFullPath)){
+                    $errors[] = "Failed to save an additional service image.";
+                    break;
+                }
+
+                $newAdditionalImages[] = [
+                    "path" => $additionalImageRelativeDirectory . $imageName,
+                    "full_path" => $imageFullPath
+                ];
+            }
+        }
+    }
+
+
+    // SERVICE DEMO VIDEO
+
+    if(isset($_POST["remove_demo_video"])){
+        $newDemoVideo = null;
+    }
+
+    if(isset($_FILES["demo_video"]) && $_FILES["demo_video"]["error"] !== UPLOAD_ERR_NO_FILE){
+        if($_FILES["demo_video"]["error"] !== UPLOAD_ERR_OK){
+            $errors[] = "The demo video upload failed. Please try again.";
+        }elseif($_FILES["demo_video"]["size"] > 50 * 1024 * 1024){
+            $errors[] = "The demo video must not exceed 50MB.";
+        }else{
+            $videoMimeTypes = [
+                "video/mp4" => "mp4",
+                "video/webm" => "webm",
+                "video/quicktime" => "mov"
+            ];
+            $finfo = new finfo(FILEINFO_MIME_TYPE);
+            $videoMime = $finfo->file($_FILES["demo_video"]["tmp_name"]);
+
+            if(!isset($videoMimeTypes[$videoMime])){
+                $errors[] = "Only MP4, WEBM and MOV videos are allowed.";
+            }else{
+                $videoDirectory = __DIR__ . "/uploads/services/videos/";
+
+                if(!is_dir($videoDirectory) && !mkdir($videoDirectory, 0755, true)){
+                    $errors[] = "Failed to create the demo video upload directory.";
+                }else{
+                    $videoName = "demo_" . bin2hex(random_bytes(16)) . "." . $videoMimeTypes[$videoMime];
+                    $videoFullPath = $videoDirectory . $videoName;
+                    $newDemoVideo = "uploads/services/videos/" . $videoName;
+
+                    if(move_uploaded_file($_FILES["demo_video"]["tmp_name"], $videoFullPath)){
+                        $newDemoVideoUploaded = true;
+                    }else{
+                        $newDemoVideo = $service["demo_video"] ?? null;
+                        $errors[] = "Failed to save the demo video.";
+                    }
+                }
+            }
+        }
+    }
+
+    if(!empty($errors)){
+        if($newImageUploaded){
+            $failedImagePath = __DIR__ . "/" . $newImagePath;
+            if(file_exists($failedImagePath)){
+                unlink($failedImagePath);
+            }
+        }
+        if($newDemoVideoUploaded){
+            $failedVideoPath = __DIR__ . "/" . $newDemoVideo;
+            if(file_exists($failedVideoPath)){
+                unlink($failedVideoPath);
+            }
+            $newDemoVideo = $service["demo_video"] ?? null;
+            $newDemoVideoUploaded = false;
+        }
+        $cleanupNewAdditionalImages();
+    }
+
 
     // UPDATE DATABASE
 
@@ -250,6 +506,7 @@ if(isset($_POST["update_service"])){
                     duration = ?,
                     service_type = ?,
                     image = ?,
+                    demo_video = ?,
                     status = ?
                 WHERE id = ?
             ";
@@ -257,12 +514,25 @@ if(isset($_POST["update_service"])){
             $stmt = mysqli_prepare($conn, $updateQuery);
 
             if(!$stmt){
+                if($newImageUploaded){
+                    $failedImagePath = __DIR__ . "/" . $newImagePath;
+                    if(file_exists($failedImagePath)){
+                        unlink($failedImagePath);
+                    }
+                }
+                if($newDemoVideoUploaded){
+                    $failedVideoPath = __DIR__ . "/" . $newDemoVideo;
+                    if(file_exists($failedVideoPath)){
+                        unlink($failedVideoPath);
+                    }
+                }
+                $cleanupNewAdditionalImages();
                 die("Database error: " . mysqli_error($conn));
             }
 
             mysqli_stmt_bind_param(
                 $stmt,
-                "isssdssssi",
+                "isssdsssssi",
                 $categoryId,
                 $tier,
                 $serviceName,
@@ -271,6 +541,7 @@ if(isset($_POST["update_service"])){
                 $duration,
                 $serviceType,
                 $newImagePath,
+                $newDemoVideo,
                 $status,
                 $serviceId
             );
@@ -289,6 +560,7 @@ if(isset($_POST["update_service"])){
                     duration = ?,
                     service_type = ?,
                     image = ?,
+                    demo_video = ?,
                     status = ?
                 WHERE id = ?
             ";
@@ -296,12 +568,25 @@ if(isset($_POST["update_service"])){
             $stmt = mysqli_prepare($conn, $updateQuery);
 
             if(!$stmt){
+                if($newImageUploaded){
+                    $failedImagePath = __DIR__ . "/" . $newImagePath;
+                    if(file_exists($failedImagePath)){
+                        unlink($failedImagePath);
+                    }
+                }
+                if($newDemoVideoUploaded){
+                    $failedVideoPath = __DIR__ . "/" . $newDemoVideo;
+                    if(file_exists($failedVideoPath)){
+                        unlink($failedVideoPath);
+                    }
+                }
+                $cleanupNewAdditionalImages();
                 die("Database error: " . mysqli_error($conn));
             }
 
             mysqli_stmt_bind_param(
                 $stmt,
-                "isssddssssi",
+                "isssddsssssi",
                 $categoryId,
                 $tier,
                 $serviceName,
@@ -311,49 +596,120 @@ if(isset($_POST["update_service"])){
                 $duration,
                 $serviceType,
                 $newImagePath,
+                $newDemoVideo,
                 $status,
                 $serviceId
             );
         }
 
 
-        if(mysqli_stmt_execute($stmt)){
-
+        if(!mysqli_begin_transaction($conn)){
+            $errors[] = "Failed to start service update transaction: " . mysqli_error($conn);
             mysqli_stmt_close($stmt);
-
-
-            // DELETE OLD IMAGE ONLY AFTER SUCCESSFUL UPDATE
-
-            if($newImageUploaded && !empty($service["image"])){
-
-                $oldImagePath = __DIR__ . "/" . $service["image"];
-
-                if(file_exists($oldImagePath)){
-                    unlink($oldImagePath);
-                }
-            }
-
-
-            $success = true;
-
-        }else{
-
-            mysqli_stmt_close($stmt);
-
-
-            // Delete newly uploaded image if database update failed
-
             if($newImageUploaded){
-
                 $failedImagePath = __DIR__ . "/" . $newImagePath;
-
                 if(file_exists($failedImagePath)){
                     unlink($failedImagePath);
                 }
             }
+            if($newDemoVideoUploaded){
+                $failedVideoPath = __DIR__ . "/" . $newDemoVideo;
+                if(file_exists($failedVideoPath)){
+                    unlink($failedVideoPath);
+                }
+            }
+            $cleanupNewAdditionalImages();
+        }elseif(!mysqli_stmt_execute($stmt)){
+            $errors[] = "Failed to update service: " . mysqli_stmt_error($stmt);
+            mysqli_rollback($conn);
+            mysqli_stmt_close($stmt);
+            if($newImageUploaded){
+                $failedImagePath = __DIR__ . "/" . $newImagePath;
+                if(file_exists($failedImagePath)){
+                    unlink($failedImagePath);
+                }
+            }
+            if($newDemoVideoUploaded){
+                $failedVideoPath = __DIR__ . "/" . $newDemoVideo;
+                if(file_exists($failedVideoPath)){
+                    unlink($failedVideoPath);
+                }
+            }
+            $cleanupNewAdditionalImages();
+        }else{
+            mysqli_stmt_close($stmt);
+            $gallerySucceeded = $applyServiceGalleryChanges(
+                $serviceId,
+                $removeImageIds,
+                $newAdditionalImages,
+                $serviceImages,
+                $removedAdditionalImages,
+                $serviceGalleryError
+            );
 
+            if($gallerySucceeded && mysqli_commit($conn)){
+                if($newImageUploaded && !empty($service["image"])){
+                    $oldImagePath = __DIR__ . "/" . $service["image"];
+                    if(file_exists($oldImagePath)){
+                        unlink($oldImagePath);
+                    }
+                }
 
-            $errors[] = "Failed to update service.";
+                if(
+                    $newDemoVideo !== ($service["demo_video"] ?? null) &&
+                    !empty($service["demo_video"])
+                ){
+                    $oldVideoPath = __DIR__ . "/" . $service["demo_video"];
+                    if(file_exists($oldVideoPath)){
+                        unlink($oldVideoPath);
+                    }
+                }
+
+                foreach($removedAdditionalImages as $removedImage){
+                    $removedPath = __DIR__ . "/" . $removedImage["image_path"];
+                    if(file_exists($removedPath)){
+                        unlink($removedPath);
+                    }
+                }
+
+                $service["image"] = $newImagePath;
+                $service["demo_video"] = $newDemoVideo;
+                $success = true;
+
+                $serviceImagesStmt = mysqli_prepare($conn, $serviceImagesQuery);
+                if(!$serviceImagesStmt){
+                    die("Failed to reload service images: " . mysqli_error($conn));
+                }
+                mysqli_stmt_bind_param($serviceImagesStmt, "i", $serviceId);
+                if(!mysqli_stmt_execute($serviceImagesStmt)){
+                    die("Failed to reload service images: " . mysqli_stmt_error($serviceImagesStmt));
+                }
+                $serviceImagesResult = mysqli_stmt_get_result($serviceImagesStmt);
+                $serviceImages = mysqli_fetch_all($serviceImagesResult, MYSQLI_ASSOC);
+                mysqli_stmt_close($serviceImagesStmt);
+            }else{
+                if($gallerySucceeded){
+                    $serviceGalleryError = mysqli_error($conn);
+                }
+                mysqli_rollback($conn);
+                $errors[] = "Failed to save service images: " . $serviceGalleryError;
+
+                $cleanupNewAdditionalImages();
+
+                if($newImageUploaded){
+                    $failedImagePath = __DIR__ . "/" . $newImagePath;
+                    if(file_exists($failedImagePath)){
+                        unlink($failedImagePath);
+                    }
+                }
+
+                if($newDemoVideoUploaded){
+                    $failedVideoPath = __DIR__ . "/" . $newDemoVideo;
+                    if(file_exists($failedVideoPath)){
+                        unlink($failedVideoPath);
+                    }
+                }
+            }
         }
     }
 }
@@ -870,6 +1226,51 @@ if(isset($_POST["update_service"])){
                         </div>
 
 
+                        <!-- SERVICE DEMO VIDEO -->
+
+                        <div class="form-group full">
+
+                            <label>
+                                Service Demo Video
+                            </label>
+
+                            <?php if(!empty($service["demo_video"])): ?>
+
+                                <div class="image-note">Current service demo video</div>
+
+                                <video
+                                    controls
+                                    preload="metadata"
+                                    style="display:block;max-width:100%;width:420px;max-height:280px;margin:8px 0 12px;background:#000;border-radius:8px;"
+                                >
+                                    <source src="<?= htmlspecialchars($service["demo_video"]); ?>">
+                                    Your browser does not support video playback.
+                                </video>
+
+                                <label style="display:flex;align-items:center;gap:8px;margin-bottom:12px;">
+                                    <input type="checkbox" name="remove_demo_video" value="1" style="width:auto;">
+                                    Remove current video
+                                </label>
+
+                            <?php else: ?>
+
+                                <div class="image-note">No demo video uploaded.</div>
+
+                            <?php endif; ?>
+
+                            <input
+                                type="file"
+                                name="demo_video"
+                                accept="video/mp4,video/webm,video/quicktime"
+                            >
+
+                            <div class="image-note">
+                                Upload a video to add or replace it. MP4, WEBM or MOV, maximum 50MB.
+                            </div>
+
+                        </div>
+
+
                         <!-- IMAGE -->
 
                         <div class="form-group">
@@ -887,6 +1288,65 @@ if(isset($_POST["update_service"])){
 
                             <div class="image-note">
                                 Leave this empty to keep the current image.
+                            </div>
+
+                        </div>
+
+
+                        <!-- ADDITIONAL SERVICE IMAGES -->
+
+                        <div class="form-group full">
+
+                            <label>
+                                Additional Service Images
+                            </label>
+
+                            <?php if(!empty($serviceImages)): ?>
+
+                                <div class="current-image" style="display:flex;flex-wrap:wrap;gap:16px;">
+
+                                    <?php foreach($serviceImages as $serviceImage): ?>
+
+                                        <div style="max-width:170px;">
+
+                                            <img
+                                                src="<?= htmlspecialchars($serviceImage["image_path"]); ?>"
+                                                alt="Additional service image"
+                                                style="width:150px;height:110px;object-fit:cover;border-radius:10px;"
+                                            >
+
+                                            <label style="display:flex;align-items:center;gap:8px;margin-top:8px;">
+                                                <input
+                                                    type="checkbox"
+                                                    name="remove_gallery_images[]"
+                                                    value="<?= (int) $serviceImage["id"]; ?>"
+                                                    style="width:auto;"
+                                                >
+                                                Remove this image
+                                            </label>
+
+                                        </div>
+
+                                    <?php endforeach; ?>
+
+                                </div>
+
+                            <?php else: ?>
+
+                                <div class="image-note">No additional service images uploaded.</div>
+
+                            <?php endif; ?>
+
+                            <input
+                                type="file"
+                                name="additional_images[]"
+                                accept="image/jpeg,image/png,image/webp,image/gif"
+                                multiple
+                            >
+
+                            <div class="image-note">
+                                Select additional JPG, PNG, WEBP or GIF images to add. Maximum 5MB each.
+                                Leave empty to keep existing images.
                             </div>
 
                         </div>
@@ -1035,4 +1495,3 @@ function closeSuccessModal(){
 </body>
 
 </html>
-
