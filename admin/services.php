@@ -11,8 +11,51 @@ if(!isset($_SESSION["admin_id"])){
 require_once "../config.php";
 
 $currentPage = "services";
-$pageTitle = "Services";
-$pageDescription = "Manage services available on your Ultimate marketplace";
+$subcategoryFilter = null;
+$selectedSubcategory = null;
+if(array_key_exists("subcategory_id", $_GET)){
+    $subcategoryFilter = filter_var(
+        is_scalar($_GET["subcategory_id"]) ? $_GET["subcategory_id"] : null,
+        FILTER_VALIDATE_INT,
+        ["options" => ["min_range" => 1]]
+    );
+
+    if($subcategoryFilter === false){
+        http_response_code(400);
+        die("Invalid service subcategory.");
+    }
+
+    $subcategoryStmt = mysqli_prepare(
+        $conn,
+        "SELECT service_subcategories.id, service_subcategories.name, categories.title AS category_name
+         FROM service_subcategories
+         INNER JOIN categories ON categories.id = service_subcategories.category_id
+         WHERE service_subcategories.id = ?"
+    );
+    if(!$subcategoryStmt){
+        die("Failed to prepare service subcategory lookup: " . mysqli_error($conn));
+    }
+
+    mysqli_stmt_bind_param($subcategoryStmt, "i", $subcategoryFilter);
+    if(!mysqli_stmt_execute($subcategoryStmt)){
+        die("Failed to load service subcategory: " . mysqli_stmt_error($subcategoryStmt));
+    }
+    $selectedSubcategory = mysqli_fetch_assoc(mysqli_stmt_get_result($subcategoryStmt));
+    mysqli_stmt_close($subcategoryStmt);
+
+    if(!$selectedSubcategory){
+        http_response_code(404);
+        die("Service subcategory not found.");
+    }
+}
+
+$pageTitle = $selectedSubcategory
+    ? $selectedSubcategory["name"] . " Services"
+    : "Services";
+$pageDescription = $selectedSubcategory
+    ? "Services in " . $selectedSubcategory["name"] . " (" .
+        $selectedSubcategory["category_name"] . ")"
+    : "Manage services available on your Ultimate marketplace";
 
 
 //========================================
@@ -39,10 +82,23 @@ $serviceQuery = "
     INNER JOIN categories
         ON services.category_id = categories.id
 
+    " . ($subcategoryFilter !== null ? "WHERE services.subcategory_id = ? " : "") . "
     ORDER BY services.created_at DESC
 ";
 
-$serviceResult = mysqli_query($conn, $serviceQuery);
+if($subcategoryFilter !== null){
+    $serviceStmt = mysqli_prepare($conn, $serviceQuery);
+    if(!$serviceStmt){
+        die("Failed to prepare service listing: " . mysqli_error($conn));
+    }
+    mysqli_stmt_bind_param($serviceStmt, "i", $subcategoryFilter);
+    if(!mysqli_stmt_execute($serviceStmt)){
+        die("Failed to load services: " . mysqli_stmt_error($serviceStmt));
+    }
+    $serviceResult = mysqli_stmt_get_result($serviceStmt);
+}else{
+    $serviceResult = mysqli_query($conn, $serviceQuery);
+}
 
 if(!$serviceResult){
     die("Failed to load services: " . mysqli_error($conn));
@@ -770,10 +826,14 @@ if(!$serviceResult){
             </div> -->
 
 
-            <a
-                href="add-service.php"
-                class="add-service-btn"
-            >
+            <?php if($selectedSubcategory): ?>
+                <a href="service-categories.php" class="add-service-btn">
+                    <i class="fa-solid fa-arrow-left"></i>
+                    Service Categories
+                </a>
+            <?php endif; ?>
+
+            <a href="add-service.php" class="add-service-btn">
 
                 <i class="fa-solid fa-plus"></i>
 
@@ -998,10 +1058,14 @@ if(!$serviceResult){
 
                     <i class="fa-solid fa-briefcase"></i>
 
-                    <h3>No Services Yet</h3>
+                    <h3><?= $selectedSubcategory
+                        ? "No Services in This Subcategory"
+                        : "No Services Yet"; ?></h3>
 
                     <p>
-                        Start adding services to your marketplace.
+                        <?= $selectedSubcategory
+                            ? "Services assigned to this subcategory will appear here."
+                            : "Start adding services to your marketplace."; ?>
                     </p>
 
                 </div>
@@ -1154,4 +1218,3 @@ if(!$serviceResult){
 </body>
 
 </html>
-

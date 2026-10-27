@@ -181,8 +181,8 @@ $adminEmail = $_SESSION["admin_email"] ?? "";
 
 
             <a
-                href="products.php"
-                class="navigation-item <?= ($currentPage === 'Products') ? 'active' : ''; ?>"
+                href="product-categories.php"
+                class="navigation-item <?= in_array($currentPage, ['product-categories', 'products'], true) ? 'active' : ''; ?>"
             >
 
                 <span class="navigation-icon">
@@ -228,8 +228,8 @@ $adminEmail = $_SESSION["admin_email"] ?? "";
             
 
             <a
-                href="services.php"
-                class="navigation-item <?= ($currentPage === 'services') ? 'active' : ''; ?>"
+                href="service-categories.php"
+                class="navigation-item <?= in_array($currentPage, ['service-categories', 'services'], true) ? 'active' : ''; ?>"
             >
 
                 <span class="navigation-icon">
@@ -609,4 +609,3 @@ $adminEmail = $_SESSION["admin_email"] ?? "";
     class="sidebar-overlay"
     id="sidebarOverlay"
 ></div>
-

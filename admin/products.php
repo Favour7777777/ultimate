@@ -11,9 +11,53 @@ $currentPage = "products";
 
 require_once "../config.php";
 
-$pageTitle = "Products";
-$pageDescription = "Manage your Ultimate marketplace products";
+$subcategoryFilter = null;
+$selectedSubcategory = null;
+if(array_key_exists("subcategory_id", $_GET)){
+    $subcategoryFilter = filter_var(
+        is_scalar($_GET["subcategory_id"])
+            ? $_GET["subcategory_id"]
+            : null,
+        FILTER_VALIDATE_INT,
+        ["options" => ["min_range" => 1]]
+    );
 
+    if($subcategoryFilter === false){
+        http_response_code(400);
+        die("Invalid product subcategory.");
+    }
+
+    $subcategoryStmt = mysqli_prepare(
+        $conn,
+        "SELECT product_subcategories.id, product_subcategories.name, categories.title AS category_name
+         FROM product_subcategories
+         INNER JOIN categories ON categories.id = product_subcategories.category_id
+         WHERE product_subcategories.id = ?"
+    );
+    if(!$subcategoryStmt){
+        die("Failed to prepare product subcategory lookup: " . mysqli_error($conn));
+    }
+
+    mysqli_stmt_bind_param($subcategoryStmt, "i", $subcategoryFilter);
+    if(!mysqli_stmt_execute($subcategoryStmt)){
+        die("Failed to load product subcategory: " . mysqli_stmt_error($subcategoryStmt));
+    }
+    $selectedSubcategory = mysqli_fetch_assoc(mysqli_stmt_get_result($subcategoryStmt));
+    mysqli_stmt_close($subcategoryStmt);
+
+    if(!$selectedSubcategory){
+        http_response_code(404);
+        die("Product subcategory not found.");
+    }
+}
+
+$pageTitle = $selectedSubcategory
+    ? $selectedSubcategory["name"] . " Products"
+    : "Products";
+$pageDescription = $selectedSubcategory
+    ? "Products in " . $selectedSubcategory["name"] . " (" .
+        $selectedSubcategory["category_name"] . ")"
+    : "Manage your Ultimate marketplace products";
 
 // FETCH PRODUCTS
 $productQuery = "
@@ -35,10 +79,23 @@ $productQuery = "
     FROM products
     INNER JOIN categories
         ON products.category_id = categories.id
+    " . ($subcategoryFilter !== null ? "WHERE products.subcategory_id = ? " : "") . "
     ORDER BY products.created_at DESC
 ";
 
-$productResult = mysqli_query($conn, $productQuery);
+if($subcategoryFilter !== null){
+    $productStmt = mysqli_prepare($conn, $productQuery);
+    if(!$productStmt){
+        die("Failed to prepare product listing: " . mysqli_error($conn));
+    }
+    mysqli_stmt_bind_param($productStmt, "i", $subcategoryFilter);
+    if(!mysqli_stmt_execute($productStmt)){
+        die("Failed to load products: " . mysqli_stmt_error($productStmt));
+    }
+    $productResult = mysqli_stmt_get_result($productStmt);
+}else{
+    $productResult = mysqli_query($conn, $productQuery);
+}
 
 if(!$productResult){
     die("Failed to load products: " . mysqli_error($conn));
@@ -88,20 +145,6 @@ if(!$productResult){
             justify-content: space-between;
             gap: 20px;
             margin-bottom: 25px;
-        }
-
-
-        .products-header-text h1 {
-            margin: 0 0 6px;
-            font-size: 22px;
-            font-weight: 600;
-        }
-
-
-        .products-header-text p {
-            margin: 0;
-            color: rgba(255,255,255,0.55);
-            font-size: 12px;
         }
 
 
@@ -784,14 +827,6 @@ if(!$productResult){
 
         @media(max-width: 500px){
 
-            .products-header-text h1 {
-                font-size: 19px;
-            }
-
-            .products-header-text p {
-                font-size: 10px;
-            }
-
             .delete-modal-box {
                 padding: 24px;
             }
@@ -830,6 +865,13 @@ if(!$productResult){
 
             <!-- PAGE HEADER -->
             <div class="products-header">
+
+                <?php if($selectedSubcategory): ?>
+                    <a href="product-categories.php" class="add-product-btn">
+                        <i class="fa-solid fa-arrow-left"></i>
+                        Product Categories
+                    </a>
+                <?php endif; ?>
 
                 <a href="add-product.php" class="add-product-btn">
 
@@ -1164,14 +1206,18 @@ if(!$productResult){
 
                         <h3>
 
-                            No Products Yet
+                            <?= $selectedSubcategory
+                                ? "No Products in This Subcategory"
+                                : "No Products Yet"; ?>
 
                         </h3>
 
 
                         <p>
 
-                            You haven't added any products to your marketplace.
+                            <?= $selectedSubcategory
+                                ? "Products assigned to this subcategory will appear here."
+                                : "You haven't added any products to your marketplace."; ?>
 
                         </p>
 
@@ -1374,4 +1420,3 @@ if(!$productResult){
 </body>
 
 </html>
-

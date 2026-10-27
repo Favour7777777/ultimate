@@ -85,6 +85,16 @@ $categoryResult = mysqli_query($conn, $categoryQuery);
 if(!$categoryResult){
     die("Failed to load categories: " . mysqli_error($conn));
 }
+$categories = mysqli_fetch_all($categoryResult, MYSQLI_ASSOC);
+
+$subcategoryResult = mysqli_query(
+    $conn,
+    "SELECT id, category_id, name FROM service_subcategories ORDER BY name ASC"
+);
+if(!$subcategoryResult){
+    die("Failed to load service subcategories: " . mysqli_error($conn));
+}
+$subcategories = mysqli_fetch_all($subcategoryResult, MYSQLI_ASSOC);
 
 
 // FETCH SERVICE TYPE ENUM VALUES
@@ -199,7 +209,18 @@ $applyServiceGalleryChanges = static function(
 // FORM PROCESSING
 if(isset($_POST["update_service"])){
 
-    $categoryId = $_POST["category_id"] ?? "";
+    $categoryInput = filter_var(
+        is_scalar($_POST["category_id"] ?? null) ? $_POST["category_id"] : null,
+        FILTER_VALIDATE_INT,
+        ["options" => ["min_range" => 1]]
+    );
+    $categoryId = $categoryInput === false ? 0 : (int) $categoryInput;
+    $subcategoryInput = filter_var(
+        is_scalar($_POST["subcategory_id"] ?? null) ? $_POST["subcategory_id"] : null,
+        FILTER_VALIDATE_INT,
+        ["options" => ["min_range" => 1]]
+    );
+    $subcategoryId = $subcategoryInput === false ? 0 : (int) $subcategoryInput;
     $tier = $_POST["tier"] ?? "";
     $serviceName = trim($_POST["service_name"] ?? "");
     $description = trim($_POST["description"] ?? "");
@@ -211,8 +232,33 @@ if(isset($_POST["update_service"])){
 
     // VALIDATION
 
-    if(!is_numeric($categoryId)){
-        $errors[] = "Please select a category.";
+    $subcategoryExists = false;
+    if($categoryId > 0 && $subcategoryId > 0){
+        $subcategoryStmt = mysqli_prepare(
+            $conn,
+            "SELECT id FROM service_subcategories WHERE id = ? AND category_id = ?"
+        );
+
+        if(!$subcategoryStmt){
+            $errors[] = "Unable to validate the service subcategory: " . mysqli_error($conn);
+        }else{
+            mysqli_stmt_bind_param($subcategoryStmt, "ii", $subcategoryId, $categoryId);
+            if(!mysqli_stmt_execute($subcategoryStmt)){
+                $errors[] = "Unable to validate the service subcategory: " .
+                    mysqli_stmt_error($subcategoryStmt);
+            }else{
+                $subcategoryExists = mysqli_stmt_get_result($subcategoryStmt)->num_rows === 1;
+            }
+            mysqli_stmt_close($subcategoryStmt);
+        }
+    }
+
+    if($categoryId <= 0){
+        $errors[] = "Please select a valid category.";
+    }
+
+    if(!$subcategoryExists){
+        $errors[] = "Please select a valid service subcategory for the selected category.";
     }
 
     if(!in_array($tier, ["Essentials", "Royals"], true)){
@@ -498,6 +544,7 @@ if(isset($_POST["update_service"])){
                 UPDATE services
                 SET
                     category_id = ?,
+                    subcategory_id = ?,
                     tier = ?,
                     service_name = ?,
                     description = ?,
@@ -532,8 +579,9 @@ if(isset($_POST["update_service"])){
 
             mysqli_stmt_bind_param(
                 $stmt,
-                "isssdsssssi",
+                "iisssdsssssi",
                 $categoryId,
+                $subcategoryId,
                 $tier,
                 $serviceName,
                 $description,
@@ -552,6 +600,7 @@ if(isset($_POST["update_service"])){
                 UPDATE services
                 SET
                     category_id = ?,
+                    subcategory_id = ?,
                     tier = ?,
                     service_name = ?,
                     description = ?,
@@ -586,8 +635,9 @@ if(isset($_POST["update_service"])){
 
             mysqli_stmt_bind_param(
                 $stmt,
-                "isssddsssssi",
+                "iisssddsssssi",
                 $categoryId,
+                $subcategoryId,
                 $tier,
                 $serviceName,
                 $description,
@@ -1045,25 +1095,49 @@ if(isset($_POST["update_service"])){
                                 Category
                             </label>
 
-                            <select name="category_id" required>
+                            <select name="category_id" id="category_id" required>
 
                                 <option value="">
                                     Select Category
                                 </option>
 
-                                <?php while($category = mysqli_fetch_assoc($categoryResult)): ?>
+                                <?php foreach($categories as $category): ?>
 
                                     <option
                                         value="<?= $category['id']; ?>"
-                                        <?= ($category['id'] == ($service['category_id'] ?? '')) ? 'selected' : ''; ?>
+                                        <?= (($categoryId ?? $service['category_id']) == $category['id']) ? 'selected' : ''; ?>
                                     >
 
                                         <?= htmlspecialchars($category['title']); ?>
 
                                     </option>
 
-                                <?php endwhile; ?>
+                                <?php endforeach; ?>
 
+                            </select>
+
+                        </div>
+
+                        <div class="form-group">
+
+                            <label>Service Subcategory <span>*</span></label>
+
+                            <select
+                                name="subcategory_id"
+                                id="subcategory_id"
+                                required
+                                disabled
+                            >
+                                <option value="">Select a main category first</option>
+                                <?php foreach($subcategories as $subcategory): ?>
+                                    <option
+                                        value="<?= (int) $subcategory["id"]; ?>"
+                                        data-category-id="<?= (int) $subcategory["category_id"]; ?>"
+                                        <?= (int) ($subcategoryId ?? ($service["subcategory_id"] ?? 0)) === (int) $subcategory["id"] ? "selected" : ""; ?>
+                                        hidden
+                                        disabled
+                                    ><?= htmlspecialchars($subcategory["name"]); ?></option>
+                                <?php endforeach; ?>
                             </select>
 
                         </div>
@@ -1428,6 +1502,45 @@ if(isset($_POST["update_service"])){
 
 </main>
 
+<script>
+document.addEventListener("DOMContentLoaded", function(){
+    const categoryInput = document.getElementById("category_id");
+    const subcategoryInput = document.getElementById("subcategory_id");
+
+    if(!categoryInput || !subcategoryInput){
+        return;
+    }
+
+    function updateSubcategoryOptions(resetSelection){
+        const categoryId = categoryInput.value;
+        let selectedOptionAvailable = false;
+
+        Array.from(subcategoryInput.options).forEach(function(option){
+            if(!option.dataset.categoryId){
+                return;
+            }
+
+            const matchesCategory = categoryId !== "" &&
+                option.dataset.categoryId === categoryId;
+            option.hidden = !matchesCategory;
+            option.disabled = !matchesCategory;
+            if(matchesCategory && option.selected){
+                selectedOptionAvailable = true;
+            }
+        });
+
+        subcategoryInput.disabled = categoryId === "";
+        if(resetSelection || !selectedOptionAvailable){
+            subcategoryInput.value = "";
+        }
+    }
+
+    categoryInput.addEventListener("change", function(){
+        updateSubcategoryOptions(true);
+    });
+    updateSubcategoryOptions(false);
+});
+</script>
 
 <?php if(isset($success) && $success): ?>
 

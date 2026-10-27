@@ -74,13 +74,43 @@ if (!$categoryResult) {
     $error = "Unable to load categories.";
 }
 
+$subcategoryQuery = "
+    SELECT id, category_id, name
+    FROM product_subcategories
+    ORDER BY name ASC
+";
+$subcategoryResult = mysqli_query($conn, $subcategoryQuery);
+
+if (!$subcategoryResult) {
+    $error = "Unable to load product subcategories: " . mysqli_error($conn);
+}
+
+$subcategories = $subcategoryResult
+    ? mysqli_fetch_all($subcategoryResult, MYSQLI_ASSOC)
+    : [];
+
 /* =========================================
    ADD PRODUCT
 ========================================= */
 
 if (isset($_POST["add_product"])) {
 
-    $category_id = (int) $_POST["category_id"];
+    $categoryInput = filter_var(
+        is_scalar($_POST["category_id"] ?? null)
+            ? $_POST["category_id"]
+            : null,
+        FILTER_VALIDATE_INT,
+        ["options" => ["min_range" => 1]]
+    );
+    $category_id = $categoryInput === false ? 0 : (int) $categoryInput;
+    $subcategory_id = filter_var(
+        is_scalar($_POST["subcategory_id"] ?? null)
+            ? $_POST["subcategory_id"]
+            : null,
+        FILTER_VALIDATE_INT,
+        ["options" => ["min_range" => 1]]
+    );
+    $subcategory_id = $subcategory_id === false ? 0 : (int) $subcategory_id;
 
     $tier = $_POST["tier"] ?? "";
 
@@ -106,18 +136,46 @@ if (isset($_POST["add_product"])) {
 
     $status = $_POST["status"];
 
+    $subcategoryExists = false;
+    $subcategoryValidationError = "";
+    if($category_id > 0 && $subcategory_id > 0){
+        $subcategoryStmt = mysqli_prepare(
+            $conn,
+            "SELECT id FROM product_subcategories WHERE id = ? AND category_id = ?"
+        );
+
+        if(!$subcategoryStmt){
+            $subcategoryValidationError = "Unable to validate the product subcategory: " .
+                mysqli_error($conn);
+        }else{
+            mysqli_stmt_bind_param($subcategoryStmt, "ii", $subcategory_id, $category_id);
+            if(!mysqli_stmt_execute($subcategoryStmt)){
+                $subcategoryValidationError = "Unable to validate the product subcategory: " .
+                    mysqli_stmt_error($subcategoryStmt);
+            }else{
+                $subcategoryExists = mysqli_stmt_get_result($subcategoryStmt)->num_rows === 1;
+            }
+            mysqli_stmt_close($subcategoryStmt);
+        }
+    }
 
     /* =========================================
        BASIC VALIDATION
     ========================================= */
 
-    if (
+    if($subcategoryValidationError !== ""){
+        $error = $subcategoryValidationError;
+    } elseif (
         empty($product_name) ||
         empty($description) ||
         $category_id <= 0
     ) {
 
         $error = "Please fill in all required fields.";
+
+    } elseif (!$subcategoryExists) {
+
+        $error = "Select a valid product subcategory for the selected category.";
 
     } elseif ($price < 0) {
 
@@ -460,6 +518,7 @@ if (isset($_POST["add_product"])) {
                 $sql = "
                     INSERT INTO products (
                         category_id,
+                        subcategory_id,
                         tier,
                         product_name,
                         description,
@@ -473,15 +532,16 @@ if (isset($_POST["add_product"])) {
                         demo_video,
                         status
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ";
 
                 $stmt = mysqli_prepare($conn, $sql);
 
                 mysqli_stmt_bind_param(
                     $stmt,
-                    "isssddissssss",
+                    "iisssddissssss",
                     $category_id,
+                    $subcategory_id,
                     $tier,
                     $product_name,
                     $description,
@@ -506,6 +566,7 @@ if (isset($_POST["add_product"])) {
                 $sql = "
                     INSERT INTO products (
                         category_id,
+                        subcategory_id,
                         tier,
                         product_name,
                         description,
@@ -519,15 +580,16 @@ if (isset($_POST["add_product"])) {
                         demo_video,
                         status
                     )
-                    VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)
                 ";
 
                 $stmt = mysqli_prepare($conn, $sql);
 
                 mysqli_stmt_bind_param(
                     $stmt,
-                    "isssdissssss",
+                    "iisssdissssss",
                     $category_id,
+                    $subcategory_id,
                     $tier,
                     $product_name,
                     $description,
@@ -1601,6 +1663,43 @@ if (isset($_POST["add_product"])) {
 
                     </div>
 
+                    <div class="product-field">
+
+                        <label>
+
+                            Product Subcategory
+
+                            <span class="required-star">*</span>
+
+                        </label>
+
+                        <select
+                            name="subcategory_id"
+                            required
+                            disabled
+                        >
+
+                            <option value="">
+                                Select a main category first
+                            </option>
+
+                            <?php foreach($subcategories as $subcategory): ?>
+
+                                <option
+                                    value="<?= (int) $subcategory["id"]; ?>"
+                                    data-category-id="<?= (int) $subcategory["category_id"]; ?>"
+                                    hidden
+                                    disabled
+                                >
+                                    <?= htmlspecialchars($subcategory["name"]); ?>
+                                </option>
+
+                            <?php endforeach; ?>
+
+                        </select>
+
+                    </div>
+
 
                     <!-- TIER -->
 
@@ -2022,6 +2121,7 @@ document.addEventListener("DOMContentLoaded", function () {
     );
 
     const categoryInput = form?.querySelector('[name="category_id"]');
+    const subcategoryInput = form?.querySelector('[name="subcategory_id"]');
     const nameInput = form?.querySelector('[name="product_name"]');
     const priceInput = form?.querySelector('[name="price"]');
 
@@ -2036,6 +2136,37 @@ document.addEventListener("DOMContentLoaded", function () {
     const recommendationMessage = document.getElementById(
         "recommendedTierMessage"
     );
+
+    if(categoryInput && subcategoryInput){
+        function updateSubcategoryOptions(resetSelection){
+            const categoryId = categoryInput.value;
+            let selectedOptionAvailable = false;
+
+            Array.from(subcategoryInput.options).forEach(function(option){
+                if(!option.dataset.categoryId){
+                    return;
+                }
+
+                const matchesCategory = categoryId !== "" &&
+                    option.dataset.categoryId === categoryId;
+                option.hidden = !matchesCategory;
+                option.disabled = !matchesCategory;
+                if(matchesCategory && option.selected){
+                    selectedOptionAvailable = true;
+                }
+            });
+
+            subcategoryInput.disabled = categoryId === "";
+            if(resetSelection || !selectedOptionAvailable){
+                subcategoryInput.value = "";
+            }
+        }
+
+        categoryInput.addEventListener("change", function(){
+            updateSubcategoryOptions(true);
+        });
+        updateSubcategoryOptions(false);
+    }
 
     if (
         !form ||

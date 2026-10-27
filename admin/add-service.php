@@ -31,6 +31,16 @@ $categoryResult = mysqli_query($conn, $categoryQuery);
 if(!$categoryResult){
     die("Failed to load categories: " . mysqli_error($conn));
 }
+$categories = mysqli_fetch_all($categoryResult, MYSQLI_ASSOC);
+
+$subcategoryResult = mysqli_query(
+    $conn,
+    "SELECT id, category_id, name FROM service_subcategories ORDER BY name ASC"
+);
+if(!$subcategoryResult){
+    die("Failed to load service subcategories: " . mysqli_error($conn));
+}
+$subcategories = mysqli_fetch_all($subcategoryResult, MYSQLI_ASSOC);
 
 
 // ==========================================
@@ -192,7 +202,18 @@ if($_SERVER["REQUEST_METHOD"] === "POST"){
 
 if(isset($_POST["add_service"])){
 
-    $categoryId = $_POST["category_id"] ?? "";
+    $categoryInput = filter_var(
+        is_scalar($_POST["category_id"] ?? null) ? $_POST["category_id"] : null,
+        FILTER_VALIDATE_INT,
+        ["options" => ["min_range" => 1]]
+    );
+    $categoryId = $categoryInput === false ? 0 : (int) $categoryInput;
+    $subcategoryInput = filter_var(
+        is_scalar($_POST["subcategory_id"] ?? null) ? $_POST["subcategory_id"] : null,
+        FILTER_VALIDATE_INT,
+        ["options" => ["min_range" => 1]]
+    );
+    $subcategoryId = $subcategoryInput === false ? 0 : (int) $subcategoryInput;
     $tier = $_POST["tier"] ?? "";
     $serviceName = trim($_POST["service_name"] ?? "");
     $description = trim($_POST["description"] ?? "");
@@ -202,12 +223,36 @@ if(isset($_POST["add_service"])){
     $serviceType = $_POST["service_type"] ?? "";
     $status = $_POST["status"] ?? "Active";
 
+    $subcategoryExists = false;
+    $subcategoryValidationError = "";
+    if($categoryId > 0 && $subcategoryId > 0){
+        $subcategoryStmt = mysqli_prepare(
+            $conn,
+            "SELECT id FROM service_subcategories WHERE id = ? AND category_id = ?"
+        );
+
+        if(!$subcategoryStmt){
+            $subcategoryValidationError = "Unable to validate the service subcategory: " .
+                mysqli_error($conn);
+        }else{
+            mysqli_stmt_bind_param($subcategoryStmt, "ii", $subcategoryId, $categoryId);
+            if(!mysqli_stmt_execute($subcategoryStmt)){
+                $subcategoryValidationError = "Unable to validate the service subcategory: " .
+                    mysqli_stmt_error($subcategoryStmt);
+            }else{
+                $subcategoryExists = mysqli_stmt_get_result($subcategoryStmt)->num_rows === 1;
+            }
+            mysqli_stmt_close($subcategoryStmt);
+        }
+    }
 
     // ======================================
     // VALIDATION
     // ======================================
 
-    if(
+    if($subcategoryValidationError !== ""){
+        $errorMessage = $subcategoryValidationError;
+    }elseif(
         empty($categoryId) ||
         empty($serviceName) ||
         empty($description) ||
@@ -220,6 +265,10 @@ if(isset($_POST["add_service"])){
     }elseif(!is_numeric($categoryId)){
 
         $errorMessage = "Invalid category selected.";
+
+    }elseif(!$subcategoryExists){
+
+        $errorMessage = "Select a valid service subcategory for the selected category.";
 
     }elseif(!in_array($tier, ["Essentials", "Royals"], true)){
 
@@ -478,6 +527,7 @@ if(isset($_POST["add_service"])){
                             INSERT INTO services
                             (
                                 category_id,
+                                subcategory_id,
                                 tier,
                                 service_name,
                                 description,
@@ -489,7 +539,7 @@ if(isset($_POST["add_service"])){
                                 demo_video,
                                 status
                             )
-                            VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)
+                            VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)
                         ";
 
                         $stmt = mysqli_prepare($conn, $insertQuery);
@@ -506,8 +556,9 @@ if(isset($_POST["add_service"])){
 
                             mysqli_stmt_bind_param(
                                 $stmt,
-                                "isssdsssss",
+                                "iisssdsssss",
                                 $categoryId,
+                                $subcategoryId,
                                 $tier,
                                 $serviceName,
                                 $description,
@@ -551,6 +602,7 @@ if(isset($_POST["add_service"])){
                             INSERT INTO services
                             (
                                 category_id,
+                                subcategory_id,
                                 tier,
                                 service_name,
                                 description,
@@ -562,7 +614,7 @@ if(isset($_POST["add_service"])){
                                 demo_video,
                                 status
                             )
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         ";
 
                         $stmt = mysqli_prepare($conn, $insertQuery);
@@ -579,8 +631,9 @@ if(isset($_POST["add_service"])){
 
                             mysqli_stmt_bind_param(
                                 $stmt,
-                                "isssddsssss",
+                                "iisssddsssss",
                                 $categoryId,
+                                $subcategoryId,
                                 $tier,
                                 $serviceName,
                                 $description,
@@ -1121,7 +1174,7 @@ if(isset($_POST["add_service"])){
                                         Select Category
                                     </option>
 
-                                    <?php while($category = mysqli_fetch_assoc($categoryResult)): ?>
+                                    <?php foreach($categories as $category): ?>
 
                                         <option
                                             value="<?= $category['id']; ?>"
@@ -1130,8 +1183,34 @@ if(isset($_POST["add_service"])){
                                             <?= htmlspecialchars($category['title']); ?>
                                         </option>
 
-                                    <?php endwhile; ?>
+                                    <?php endforeach; ?>
 
+                                </select>
+
+                            </div>
+
+                            <div class="form-group">
+
+                                <label>
+                                    Service Subcategory <span>*</span>
+                                </label>
+
+                                <select
+                                    name="subcategory_id"
+                                    required
+                                    disabled
+                                >
+                                    <option value="">Select a main category first</option>
+                                    <?php foreach($subcategories as $subcategory): ?>
+                                        <option
+                                            value="<?= (int) $subcategory["id"]; ?>"
+                                            data-category-id="<?= (int) $subcategory["category_id"]; ?>"
+                                            hidden
+                                            disabled
+                                        >
+                                            <?= htmlspecialchars($subcategory["name"]); ?>
+                                        </option>
+                                    <?php endforeach; ?>
                                 </select>
 
                             </div>
@@ -1536,12 +1615,44 @@ document.addEventListener("DOMContentLoaded", function () {
     );
 
     const categoryInput = form?.querySelector('[name="category_id"]');
+    const subcategoryInput = form?.querySelector('[name="subcategory_id"]');
     const nameInput = form?.querySelector('[name="service_name"]');
     const priceInput = form?.querySelector('[name="price"]');
 
     const card = document.getElementById("tierRecommendation");
     const title = document.getElementById("recommendedTierTitle");
     const message = document.getElementById("recommendedTierMessage");
+
+    if(categoryInput && subcategoryInput){
+        function updateSubcategoryOptions(resetSelection){
+            const categoryId = categoryInput.value;
+            let selectedOptionAvailable = false;
+
+            Array.from(subcategoryInput.options).forEach(function(option){
+                if(!option.dataset.categoryId){
+                    return;
+                }
+
+                const matchesCategory = categoryId !== "" &&
+                    option.dataset.categoryId === categoryId;
+                option.hidden = !matchesCategory;
+                option.disabled = !matchesCategory;
+                if(matchesCategory && option.selected){
+                    selectedOptionAvailable = true;
+                }
+            });
+
+            subcategoryInput.disabled = categoryId === "";
+            if(resetSelection || !selectedOptionAvailable){
+                subcategoryInput.value = "";
+            }
+        }
+
+        categoryInput.addEventListener("change", function(){
+            updateSubcategoryOptions(true);
+        });
+        updateSubcategoryOptions(false);
+    }
 
     if (!form || !categoryInput || !nameInput || !priceInput || !card) {
         return;
