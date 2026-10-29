@@ -108,7 +108,10 @@ $productQuery = "
     FROM products
     WHERE category_id = ?
     AND status = 'Active'
-    AND approval_status = 'Approved'
+    AND (
+        approval_status = 'Approved'
+        OR (approval_status = 'Pending' AND vendor_id IS NULL)
+    )
     AND availability_status = 'Available'
     AND (tier <> 'Royals' OR stock_quantity > 0)
     ORDER BY id DESC

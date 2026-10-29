@@ -1326,6 +1326,42 @@ BUTTON SHINE
 
 }
 
+.handpicked-labels{
+
+    display:flex;
+    flex-wrap:wrap;
+    gap:8px;
+    margin:-5px 0 18px;
+
+}
+
+.handpicked-label{
+
+    display:inline-flex;
+    align-items:center;
+    gap:6px;
+    padding:6px 10px;
+    border:1px solid rgba(181,108,255,.28);
+    border-radius:20px;
+    background:rgba(139,44,255,.1);
+    color:#d8b7ed;
+    font-size:.75rem;
+    font-weight:600;
+    line-height:1.2;
+
+}
+
+.handpicked-empty{
+
+    grid-column:1 / -1;
+    padding:34px 20px;
+    border:1px solid rgba(255,255,255,.08);
+    border-radius:20px;
+    color:#cfcfcf;
+    text-align:center;
+
+}
+
 /*========================
       CONTENT
 =========================*/

@@ -537,9 +537,10 @@ if(isset($_POST["add_service"])){
                                 service_type,
                                 image,
                                 demo_video,
-                                status
+                                status,
+                                approval_status
                             )
-                            VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?)
+                            VALUES (?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, 'Approved')
                         ";
 
                         $stmt = mysqli_prepare($conn, $insertQuery);
@@ -575,6 +576,7 @@ if(isset($_POST["add_service"])){
                                 $showSuccessModal = true;
 
                                 $categoryId = "";
+                                $subcategoryId = "";
                                 $serviceName = "";
                                 $description = "";
                                 $price = "";
@@ -612,9 +614,10 @@ if(isset($_POST["add_service"])){
                                 service_type,
                                 image,
                                 demo_video,
-                                status
+                                status,
+                                approval_status
                             )
-                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Approved')
                         ";
 
                         $stmt = mysqli_prepare($conn, $insertQuery);
@@ -1205,6 +1208,7 @@ if(isset($_POST["add_service"])){
                                         <option
                                             value="<?= (int) $subcategory["id"]; ?>"
                                             data-category-id="<?= (int) $subcategory["category_id"]; ?>"
+                                            <?= (int) ($subcategoryId ?? 0) === (int) $subcategory["id"] ? "selected" : ""; ?>
                                             hidden
                                             disabled
                                         >

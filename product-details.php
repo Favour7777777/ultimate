@@ -32,7 +32,10 @@ if($productId === false || $productId === null){
         INNER JOIN categories ON categories.id = products.category_id
         WHERE products.id = ?
             AND products.status = 'Active'
-            AND products.approval_status = 'Approved'
+            AND (
+                products.approval_status = 'Approved'
+                OR (products.approval_status = 'Pending' AND products.vendor_id IS NULL)
+            )
             AND products.availability_status = 'Available'
             AND (products.tier <> 'Royals' OR products.stock_quantity > 0)
         LIMIT 1

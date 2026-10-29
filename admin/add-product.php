@@ -530,9 +530,10 @@ if (isset($_POST["add_product"])) {
                         specifications,
                         image,
                         demo_video,
-                        status
+                        status,
+                        approval_status
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Approved')
                 ";
 
                 $stmt = mysqli_prepare($conn, $sql);
@@ -578,9 +579,10 @@ if (isset($_POST["add_product"])) {
                         specifications,
                         image,
                         demo_video,
-                        status
+                        status,
+                        approval_status
                     )
-                    VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 'Approved')
                 ";
 
                 $stmt = mysqli_prepare($conn, $sql);

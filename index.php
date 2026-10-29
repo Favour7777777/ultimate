@@ -16,23 +16,34 @@ $categoryResult = mysqli_query($conn, $categoryQuery);
 
 <?php
 
-$handpickedQuery = "
+$handpickedProductsQuery = "
     SELECT
         products.id,
-        products.product_name,
-        products.description,
+        products.product_name AS listing_name,
         products.price,
         products.discount_price,
         products.tier,
         products.image,
-        categories.title AS category_name
+        categories.title AS category_name,
+        product_subcategories.name AS subcategory_name,
+        vendors.is_verified
     FROM products
 
     INNER JOIN categories
         ON products.category_id = categories.id
 
+    LEFT JOIN product_subcategories
+        ON product_subcategories.id = products.subcategory_id
+        AND product_subcategories.category_id = products.category_id
+
+    LEFT JOIN vendors
+        ON vendors.id = products.vendor_id
+
     WHERE products.status = 'Active'
-        AND products.approval_status = 'Approved'
+        AND (
+            products.approval_status = 'Approved'
+            OR (products.approval_status = 'Pending' AND products.vendor_id IS NULL)
+        )
         AND products.availability_status = 'Available'
         AND (products.tier <> 'Royals' OR products.stock_quantity > 0)
 
@@ -41,15 +52,100 @@ $handpickedQuery = "
     LIMIT 6
 ";
 
-$handpickedResult = mysqli_query($conn, $handpickedQuery);
+$handpickedProductsStmt = mysqli_prepare($conn, $handpickedProductsQuery);
 
-if(!$handpickedResult){
-    die("Failed to load handpicked products: " . mysqli_error($conn));
+if(!$handpickedProductsStmt){
+    die("Failed to prepare handpicked products: " . mysqli_error($conn));
 }
 
-?>
+if(!mysqli_stmt_execute($handpickedProductsStmt)){
+    die("Failed to load handpicked products: " . mysqli_stmt_error($handpickedProductsStmt));
+}
 
-<?php
+$handpickedProductsResult = mysqli_stmt_get_result($handpickedProductsStmt);
+
+if(!$handpickedProductsResult){
+    die("Failed to read handpicked products: " . mysqli_stmt_error($handpickedProductsStmt));
+}
+
+$handpickedProducts = [];
+while($product = mysqli_fetch_assoc($handpickedProductsResult)){
+    $product["listing_type"] = "Product";
+    $handpickedProducts[] = $product;
+}
+mysqli_stmt_close($handpickedProductsStmt);
+
+$handpickedServicesQuery = "
+    SELECT
+        services.id,
+        services.service_name AS listing_name,
+        services.price,
+        services.discount_price,
+        services.tier,
+        services.image,
+        categories.title AS category_name,
+        service_subcategories.name AS subcategory_name,
+        vendors.is_verified
+    FROM services
+
+    INNER JOIN categories
+        ON services.category_id = categories.id
+
+    LEFT JOIN service_subcategories
+        ON service_subcategories.id = services.subcategory_id
+        AND service_subcategories.category_id = services.category_id
+
+    LEFT JOIN vendors
+        ON vendors.id = services.vendor_id
+
+    WHERE services.status = 'Active'
+        AND (
+            services.approval_status = 'Approved'
+            OR (services.approval_status = 'Pending' AND services.vendor_id IS NULL)
+        )
+        AND services.availability_status = 'Available'
+
+    ORDER BY RAND()
+
+    LIMIT 6
+";
+
+$handpickedServicesStmt = mysqli_prepare($conn, $handpickedServicesQuery);
+
+if(!$handpickedServicesStmt){
+    die("Failed to prepare handpicked services: " . mysqli_error($conn));
+}
+
+if(!mysqli_stmt_execute($handpickedServicesStmt)){
+    die("Failed to load handpicked services: " . mysqli_stmt_error($handpickedServicesStmt));
+}
+
+$handpickedServicesResult = mysqli_stmt_get_result($handpickedServicesStmt);
+
+if(!$handpickedServicesResult){
+    die("Failed to read handpicked services: " . mysqli_stmt_error($handpickedServicesStmt));
+}
+
+$handpickedServices = [];
+while($service = mysqli_fetch_assoc($handpickedServicesResult)){
+    $service["listing_type"] = "Service";
+    $handpickedServices[] = $service;
+}
+mysqli_stmt_close($handpickedServicesStmt);
+
+shuffle($handpickedProducts);
+shuffle($handpickedServices);
+$handpickedListings = array_merge(
+    array_splice($handpickedProducts, 0, 3),
+    array_splice($handpickedServices, 0, 3)
+);
+$remainingHandpickedListings = array_merge($handpickedProducts, $handpickedServices);
+shuffle($remainingHandpickedListings);
+$handpickedListings = array_merge(
+    $handpickedListings,
+    array_slice($remainingHandpickedListings, 0, 6 - count($handpickedListings))
+);
+shuffle($handpickedListings);
 
 $servicesQuery = "
     SELECT
@@ -64,14 +160,10 @@ $servicesQuery = "
         services.image,
         categories.title AS category_name
     FROM services
-
     INNER JOIN categories
         ON services.category_id = categories.id
-
     WHERE services.status = 'Active'
-
     ORDER BY RAND()
-
     LIMIT 6
 ";
 
@@ -366,29 +458,32 @@ CHOOSE YOUR EXPERIENCE
 
     <div class="handpicked-grid">
 
-        <?php if(mysqli_num_rows($handpickedResult) > 0): ?>
+        <?php if(count($handpickedListings) > 0): ?>
 
-            <?php while($product = mysqli_fetch_assoc($handpickedResult)): ?>
+            <?php foreach($handpickedListings as $listing): ?>
 
                 <a
                     class="product-card"
-                    href="product-details.php?id=<?= (int)$product['id']; ?>"
+                    href="<?= $listing['listing_type'] === 'Product' ? 'product-details.php' : 'service-details.php'; ?>?id=<?= (int)$listing['id']; ?>"
                 >
 
                     <div class="product-image">
 
                         <img
-                            src="admin/<?= htmlspecialchars($product['image']); ?>"
-                            alt="<?= htmlspecialchars($product['product_name']); ?>"
+                            src="admin/<?= htmlspecialchars($listing['image'], ENT_QUOTES, 'UTF-8'); ?>"
+                            alt="<?= htmlspecialchars($listing['listing_name'], ENT_QUOTES, 'UTF-8'); ?>"
+                            loading="lazy"
                         >
 
                         <span class="category-badge">
-                            <?= htmlspecialchars($product['category_name']); ?>
+                            <?= htmlspecialchars($listing['category_name'], ENT_QUOTES, 'UTF-8'); ?>
                         </span>
 
-                        <span class="tier-badge tier-badge-overlay">
-                            <?= htmlspecialchars($product['tier']); ?>
-                        </span>
+                        <?php if(!empty($listing['tier'])): ?>
+                            <span class="tier-badge tier-badge-overlay">
+                                <?= htmlspecialchars($listing['tier'], ENT_QUOTES, 'UTF-8'); ?>
+                            </span>
+                        <?php endif; ?>
 
                     </div>
 
@@ -396,68 +491,68 @@ CHOOSE YOUR EXPERIENCE
                     <div class="product-content">
 
                         <h3>
-                            <?= htmlspecialchars($product['product_name']); ?>
+                            <?= htmlspecialchars($listing['listing_name'], ENT_QUOTES, 'UTF-8'); ?>
                         </h3>
 
-
-                        <!-- Rating -->
-
-                        <div class="rating">
-
-                            <i class="fa-solid fa-star"></i>
-                            <i class="fa-solid fa-star"></i>
-                            <i class="fa-solid fa-star"></i>
-                            <i class="fa-solid fa-star"></i>
-                            <i class="fa-solid fa-star"></i>
-
-                            <span>New</span>
-
+                        <div class="handpicked-labels">
+                            <span class="handpicked-label">
+                                <?= htmlspecialchars($listing['listing_type'], ENT_QUOTES, 'UTF-8'); ?>
+                            </span>
+                            <?php if(!empty($listing['subcategory_name'])): ?>
+                                <span class="handpicked-label">
+                                    <?= htmlspecialchars($listing['subcategory_name'], ENT_QUOTES, 'UTF-8'); ?>
+                                </span>
+                            <?php endif; ?>
+                            <?php if((int)($listing['is_verified'] ?? 0) === 1): ?>
+                                <span class="handpicked-label">
+                                    <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+                                    Verified Seller
+                                </span>
+                            <?php endif; ?>
+                            <?php if((float)$listing['discount_price'] > 0): ?>
+                                <span class="handpicked-label">
+                                    Discount
+                                </span>
+                            <?php endif; ?>
                         </div>
-
-
-                        <!-- Price -->
 
                         <div class="price">
 
-                            <?php if(!empty($product['discount_price'])): ?>
+                            <?php if((float)$listing['discount_price'] > 0): ?>
 
                                 <span>
-                                    $<?= number_format($product['discount_price'], 2); ?>
+                                    $<?= number_format((float)$listing['discount_price'], 2); ?>
                                 </span>
 
                                 <del>
-                                    $<?= number_format($product['price'], 2); ?>
+                                    $<?= number_format((float)$listing['price'], 2); ?>
                                 </del>
 
                             <?php else: ?>
 
-                                $<?= number_format($product['price'], 2); ?>
+                                $<?= number_format((float)$listing['price'], 2); ?>
 
                             <?php endif; ?>
 
                         </div>
 
 
-                        <!-- Details -->
-
                         <span class="details-btn">
                             View Details
                         </span>
 
-                </div>
+                    </div>
 
                 </a>
 
-            <?php endwhile; ?>
+            <?php endforeach; ?>
 
         <?php else: ?>
 
-            <div class="no-products">
-
+            <div class="handpicked-empty">
                 <p>
-                    No products are currently available.
+                    No approved products or services are currently available.
                 </p>
-
             </div>
 
         <?php endif; ?>
