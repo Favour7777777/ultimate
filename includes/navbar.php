@@ -5,13 +5,18 @@ if(session_status() === PHP_SESSION_NONE){
     session_start();
 }
 
+require_once __DIR__ . "/../config.php";
+require_once __DIR__ . "/remember-me.php";
+
+if(!isset($_SESSION["user_id"])){
+    restoreRememberedUser($conn);
+}
+
 $vendorApproved = false;
 $vendorStatus = "";
 $vendorRejectionReason = "";
 
 if(isset($_SESSION["user_id"])){
-
-    require_once __DIR__ . "/../config.php";
 
     $user_id = $_SESSION["user_id"];
 
@@ -60,7 +65,13 @@ Ultimate
 
 <li><a href="index.php">Home</a></li>
 
+<a href="about.php">About us</a>
+
 <li><a href="view-categories.php">Categories</a></li>
+
+<li><a href="blog.php">Blog</a></li>
+
+<li><a href="news.php">News</a></li>
 
 
 
@@ -126,6 +137,9 @@ Ultimate
 
 <a href="#">Home</a>
 <a href="view-categories.php">Categories</a>
+<a href="about.php">About us</a>
+<a href="blog.php">Blog</a>
+<a href="news.php">News</a>
 <a href="services.php">Services</a>
 <li>
 
@@ -150,7 +164,7 @@ Ultimate
     <?php endif; ?>
 
 </li>
-<a href="#">Support</a>
+<a href="support.php">Support</a>
 <a href="<?= isset($_SESSION["user_id"])
     ? 'user/dashboard.php'
     : 'login.php?return_to=user/dashboard.php'

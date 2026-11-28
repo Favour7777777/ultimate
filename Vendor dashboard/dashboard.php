@@ -57,6 +57,15 @@ if(!$vendor){
 
 $_SESSION["vendor_id"] = $vendor["id"];
 
+if(
+    !isset($_SESSION["vendor_support_csrf_token"])
+    || !is_string($_SESSION["vendor_support_csrf_token"])
+){
+    $_SESSION["vendor_support_csrf_token"] = bin2hex(random_bytes(32));
+}
+$vendorSupportCsrfToken = $_SESSION["vendor_support_csrf_token"];
+$vendorSupportFlash = $_SESSION["vendor_support_flash"] ?? null;
+unset($_SESSION["vendor_support_flash"]);
 
 $currentPage = "dashboard";
 
@@ -97,7 +106,7 @@ $currentPage = "dashboard";
 
     <link
         rel="stylesheet"
-        href="css/dashboard.css"
+        href="css/dashboard.css?v=vendor-support"
     >
 
 </head>
@@ -659,6 +668,45 @@ $currentPage = "dashboard";
                 </div>
 
             </div>
+
+            <section class="dashboard-panel vendor-support-panel" id="vendor-support">
+                <div class="vendor-support-intro">
+                    <div class="vendor-support-icon">
+                        <i class="fa-solid fa-comments"></i>
+                    </div>
+                    <div>
+                        <span class="panel-eyebrow">VENDOR SUPPORT</span>
+                        <h2>Have a conversation with Ultimate</h2>
+                        <p>Ideas, innovations, complaints? Message Ultimate now and get a prompt response.</p>
+                        <span class="vendor-support-note">We’ll reply to the email address on your account.</span>
+                    </div>
+                </div>
+
+                <form action="send-support-message.php" method="POST" class="vendor-support-form">
+                    <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($vendorSupportCsrfToken, ENT_QUOTES, "UTF-8"); ?>">
+
+                    <?php if(is_array($vendorSupportFlash) && isset($vendorSupportFlash["message"])): ?>
+                        <div class="vendor-support-feedback <?= ($vendorSupportFlash["type"] ?? "") === "success" ? "is-success" : "is-error"; ?>" role="status">
+                            <?= htmlspecialchars((string) $vendorSupportFlash["message"], ENT_QUOTES, "UTF-8"); ?>
+                        </div>
+                    <?php endif; ?>
+
+                    <label>
+                        Subject
+                        <input type="text" name="subject" maxlength="150" required>
+                    </label>
+
+                    <label>
+                        Your message
+                        <textarea name="message" rows="5" maxlength="5000" required></textarea>
+                    </label>
+
+                    <button type="submit" class="vendor-support-submit">
+                        <i class="fa-solid fa-paper-plane"></i>
+                        Send message
+                    </button>
+                </form>
+            </section>
 
 
         </section>

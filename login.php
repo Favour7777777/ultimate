@@ -4,6 +4,7 @@
 session_start();
 
 require_once "config.php";
+require_once __DIR__ . "/includes/remember-me.php";
 
 $error = "";
 $loginSuccess = false;
@@ -26,10 +27,13 @@ $rememberDays = 30;
 
 $returnTo = $_GET["return_to"] ?? $_SESSION["return_to"] ?? "index.php";
 
+$returnTo = is_string($returnTo)
+    ? rawurldecode($returnTo)
+    : "index.php";
 
 if(
     !preg_match(
-        '/^[a-zA-Z0-9_\-\/]+\.php(\?.*)?$/',
+        '/^[a-zA-Z0-9_\-\/ ]+\.php(\?.*)?$/',
         $returnTo
     )
 ){
@@ -38,6 +42,7 @@ if(
 
 }
 
+$returnTo = str_replace(" ", "%20", $returnTo);
 
 $_SESSION["return_to"] = $returnTo;
 
@@ -48,180 +53,9 @@ $_SESSION["return_to"] = $returnTo;
     =========================================
 */
 
-if(
-    !isset($_SESSION["user_id"]) &&
-    isset($_COOKIE["ultimate_session"])
-){
-
-    $persistentToken = $_COOKIE["ultimate_session"];
-
-    $tokenHash = hash(
-        "sha256",
-        $persistentToken
-    );
-
-
-    $restoreQuery = "
-        SELECT
-            user_sessions.id AS session_id,
-            users.id,
-            users.fullname,
-            users.email,
-            users.status
-        FROM user_sessions
-
-        INNER JOIN users
-            ON user_sessions.user_id = users.id
-
-        WHERE user_sessions.token_hash = ?
-        AND user_sessions.expires_at > NOW()
-
-        LIMIT 1
-    ";
-
-
-    $stmt = mysqli_prepare(
-        $conn,
-        $restoreQuery
-    );
-
-
-    if($stmt){
-
-        mysqli_stmt_bind_param(
-            $stmt,
-            "s",
-            $tokenHash
-        );
-
-        mysqli_stmt_execute($stmt);
-
-        $result = mysqli_stmt_get_result($stmt);
-
-        $user = mysqli_fetch_assoc($result);
-
-        mysqli_stmt_close($stmt);
-
-
-        if($user){
-
-            if($user["status"] === "Active"){
-
-                session_regenerate_id(true);
-
-
-                $_SESSION["user_id"] =
-                    $user["id"];
-
-                $_SESSION["user_name"] =
-                    $user["fullname"];
-
-                $_SESSION["user_email"] =
-                    $user["email"];
-
-
-                /*
-                    Update last used time
-                */
-
-                $updateSessionQuery = "
-                    UPDATE user_sessions
-
-                    SET last_used_at = NOW()
-
-                    WHERE id = ?
-                ";
-
-
-                $updateStmt = mysqli_prepare(
-                    $conn,
-                    $updateSessionQuery
-                );
-
-
-                if($updateStmt){
-
-                    mysqli_stmt_bind_param(
-                        $updateStmt,
-                        "i",
-                        $user["session_id"]
-                    );
-
-                    mysqli_stmt_execute(
-                        $updateStmt
-                    );
-
-                    mysqli_stmt_close(
-                        $updateStmt
-                    );
-
-                }
-
-            }else{
-
-                /*
-                    Account is inactive.
-                    Remove persistent login.
-                */
-
-                $deleteSessionQuery = "
-                    DELETE FROM user_sessions
-                    WHERE id = ?
-                ";
-
-
-                $deleteStmt = mysqli_prepare(
-                    $conn,
-                    $deleteSessionQuery
-                );
-
-
-                if($deleteStmt){
-
-                    mysqli_stmt_bind_param(
-                        $deleteStmt,
-                        "i",
-                        $user["session_id"]
-                    );
-
-                    mysqli_stmt_execute(
-                        $deleteStmt
-                    );
-
-                    mysqli_stmt_close(
-                        $deleteStmt
-                    );
-
-                }
-
-
-                setcookie(
-                    "ultimate_session",
-                    "",
-                    time() - 3600,
-                    "/"
-                );
-
-            }
-
-        }else{
-
-            /*
-                Invalid or expired token.
-                Remove it from browser.
-            */
-
-            setcookie(
-                "ultimate_session",
-                "",
-                time() - 3600,
-                "/"
-            );
-
-        }
-
-    }
-
+if(restoreRememberedUser($conn)){
+    header("Location: " . $returnTo);
+    exit;
 }
 
 
@@ -379,186 +213,60 @@ if(isset($_POST["login"])){
                 $user["email"];
 
 
-            /*
-                =========================================
-                    CREATE PERSISTENT LOGIN TOKEN
-                =========================================
-            */
+            forgetRememberedSession($conn);
 
-
-            /*
-                Generate a secure random token
-            */
-
-            $persistentToken =
-                bin2hex(
-                    random_bytes(32)
-                );
-
-
-            /*
-                Hash the token before
-                storing it in the database
-            */
-
-            $tokenHash =
-                hash(
-                    "sha256",
-                    $persistentToken
-                );
-
-
-            /*
-                Calculate expiration date
-            */
-
-            $expiresAt =
-                date(
+            if(isset($_POST["remember"])){
+                $persistentToken = bin2hex(random_bytes(32));
+                $tokenHash = hash("sha256", $persistentToken);
+                $expiresAt = date(
                     "Y-m-d H:i:s",
-                    time() +
-                    ($rememberDays * 24 * 60 * 60)
+                    time() + ($rememberDays * 24 * 60 * 60)
                 );
 
-
-            /*
-                Remove any previous
-                persistent session for
-                this user on this browser.
-
-                This keeps the current login
-                clean if the user logs in again.
-            */
-
-            $deleteOldQuery = "
-                DELETE FROM user_sessions
-                WHERE user_id = ?
-            ";
-
-
-            $deleteOldStmt =
-                mysqli_prepare(
+                $insertSessionStmt = mysqli_prepare(
                     $conn,
-                    $deleteOldQuery
+                    "INSERT INTO user_sessions (user_id, token_hash, expires_at)
+                    VALUES (?, ?, ?)"
                 );
 
-
-            if($deleteOldStmt){
+                if(!$insertSessionStmt){
+                    throw new RuntimeException(
+                        "Could not prepare your remembered sign-in."
+                    );
+                }
 
                 mysqli_stmt_bind_param(
-                    $deleteOldStmt,
-                    "i",
-                    $user["id"]
+                    $insertSessionStmt,
+                    "iss",
+                    $user["id"],
+                    $tokenHash,
+                    $expiresAt
                 );
 
-                mysqli_stmt_execute(
-                    $deleteOldStmt
-                );
+                if(mysqli_stmt_execute($insertSessionStmt)){
+                    setcookie(
+                        "ultimate_session",
+                        $persistentToken,
+                        [
+                            "expires" => time() +
+                                ($rememberDays * 24 * 60 * 60),
+                            "path" => "/",
+                            "secure" => isset($_SERVER["HTTPS"]) &&
+                                $_SERVER["HTTPS"] !== "off",
+                            "httponly" => true,
+                            "samesite" => "Lax"
+                        ]
+                    );
 
-                mysqli_stmt_close(
-                    $deleteOldStmt
-                );
+                    $loginSuccess = true;
+                }else{
+                    $error =
+                        "Login successful, but we could not keep you signed in. Please try again.";
+                }
 
-            }
-
-
-            /*
-                Store the hashed token
-            */
-
-            $insertSessionQuery = "
-                INSERT INTO user_sessions
-                (
-                    user_id,
-                    token_hash,
-                    expires_at
-                )
-                VALUES
-                (?, ?, ?)
-            ";
-
-
-            $insertSessionStmt =
-                mysqli_prepare(
-                    $conn,
-                    $insertSessionQuery
-                );
-
-
-            if(!$insertSessionStmt){
-
-                die(
-                    "Database error: " .
-                    mysqli_error($conn)
-                );
-
-            }
-
-
-            mysqli_stmt_bind_param(
-                $insertSessionStmt,
-                "iss",
-                $user["id"],
-                $tokenHash,
-                $expiresAt
-            );
-
-
-            if(
-                mysqli_stmt_execute(
-                    $insertSessionStmt
-                )
-            ){
-
-                mysqli_stmt_close(
-                    $insertSessionStmt
-                );
-
-
-                /*
-                    =========================================
-                        CREATE PERSISTENT COOKIE
-                    =========================================
-                */
-
-                setcookie(
-                    "ultimate_session",
-                    $persistentToken,
-                    [
-                        "expires" => time() +
-                            ($rememberDays * 24 * 60 * 60),
-
-                        "path" => "/",
-
-                        "secure" =>
-                            isset($_SERVER["HTTPS"]) &&
-                            $_SERVER["HTTPS"] !== "off",
-
-                        "httponly" => true,
-
-                        "samesite" => "Lax"
-                    ]
-                );
-
-
-                $loginSuccess = true;
-
-
+                mysqli_stmt_close($insertSessionStmt);
             }else{
-
-                mysqli_stmt_close(
-                    $insertSessionStmt
-                );
-
-
-                /*
-                    The normal PHP session
-                    still exists, but the
-                    persistent login failed.
-                */
-
-                $error =
-                    "Login successful, but we could not keep you signed in. Please try again.";
-
+                $loginSuccess = true;
             }
 
         }
@@ -883,6 +591,7 @@ if(isset($_POST["login"])){
                         <input
                             type="checkbox"
                             name="remember"
+                            value="1"
                         >
 
 

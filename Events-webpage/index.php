@@ -1486,11 +1486,11 @@ mysqli_stmt_close($stmt);
 
         <div class="footer-legal">
 
-            <a href="#">
+            <a href="../privacy.php">
                 Privacy Policy
             </a>
 
-            <a href="#">
+            <a href="../terms-conditions.php">
                 Terms & Conditions
             </a>
 

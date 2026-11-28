@@ -1,0 +1,27 @@
+.terms-confirm-dialog{
+    width:min(440px,calc(100% - 32px));
+    padding:0;
+    border:1px solid rgba(197,151,241,.22);
+    border-radius:16px;
+    background:#17131c;
+    color:#f5effa;
+    box-shadow:0 24px 80px rgba(0,0,0,.62);
+}
+.terms-confirm-dialog::backdrop{background:rgba(4,3,6,.76);backdrop-filter:blur(4px)}
+.terms-confirm-card{padding:27px}
+.terms-confirm-icon{
+    display:grid;
+    width:43px;
+    height:43px;
+    margin-bottom:15px;
+    place-items:center;
+    border:1px solid rgba(248,113,113,.2);
+    border-radius:12px;
+    background:rgba(184,52,75,.12);
+    color:#ffabb8;
+}
+.terms-confirm-card h2{margin-bottom:7px;font-size:17px}
+.terms-confirm-card p{color:#aaa1b2;font-size:12px;line-height:1.7}
+.terms-confirm-actions{display:flex;justify-content:flex-end;gap:9px;margin-top:22px}
+.faq-icon-link:disabled{opacity:.35;cursor:not-allowed}
+@media(max-width:480px){.terms-confirm-card{padding:22px}.terms-confirm-actions{flex-wrap:wrap}}

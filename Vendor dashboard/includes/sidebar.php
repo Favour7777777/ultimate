@@ -125,6 +125,42 @@
 
         </a>
 
+        <p class="nav-section-title">
+            PROMOTIONAL GEMS
+        </p>
+
+        <a
+            href="gem-wallet.php"
+            class="nav-link <?= ($currentPage === 'gem-wallet') ? 'active' : ''; ?>"
+        >
+            <i class="fa-solid fa-wallet"></i>
+            <span>Gem Wallet</span>
+        </a>
+
+        <a
+            href="gem-packages.php"
+            class="nav-link <?= ($currentPage === 'gem-packages') ? 'active' : ''; ?>"
+        >
+            <i class="fa-solid fa-gem"></i>
+            <span>Buy Gems</span>
+        </a>
+
+        <a
+            href="gem-transactions.php"
+            class="nav-link <?= ($currentPage === 'gem-transactions') ? 'active' : ''; ?>"
+        >
+            <i class="fa-solid fa-clock-rotate-left"></i>
+            <span>Gem History</span>
+        </a>
+
+        <a
+            href="gem-notifications.php"
+            class="nav-link <?= ($currentPage === 'gem-notifications') ? 'active' : ''; ?>"
+        >
+            <i class="fa-regular fa-bell"></i>
+            <span>Notifications</span>
+        </a>
+
 
         <a
             href="orders.php"
@@ -216,11 +252,11 @@
     <!-- SIDEBAR FOOTER -->
     <div class="sidebar-bottom">
 
-        <div class="sidebar-help">
+        <a href="dashboard.php#vendor-support" class="sidebar-help">
 
             <div class="help-icon">
                 <i class="fa-solid fa-circle-question"></i>
-            </div>
+            </a>
 
             <div>
 

@@ -791,6 +791,46 @@
         0 0 15px rgba(139, 92, 246, 0.04);
 }
 
+.renewal-flash {
+    margin: -12px 0 24px;
+    padding: 13px 16px;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    font-size: 12px;
+}
+
+.renewal-flash.is-success {
+    border-color: rgba(34, 197, 94, .22);
+    background: rgba(34, 197, 94, .08);
+    color: #86efac;
+}
+
+.renewal-flash.is-error {
+    border-color: rgba(239, 68, 68, .22);
+    background: rgba(239, 68, 68, .08);
+    color: #fca5a5;
+}
+
+.renewal-countdown.is-grace {
+    border-color: rgba(245, 158, 11, .26);
+    background: var(--renew-warning-soft);
+}
+
+.renewal-countdown.is-grace i,
+.renewal-countdown.is-grace strong {
+    color: #fbbf24;
+}
+
+.renewal-countdown.is-expired {
+    border-color: rgba(239, 68, 68, .25);
+    background: var(--renew-danger-soft);
+    color: #fca5a5;
+}
+
+.renewal-countdown.is-expired i {
+    color: #f87171;
+}
+
 .renewal-countdown i {
     color: #8b5cf6;
     font-size: 12px;

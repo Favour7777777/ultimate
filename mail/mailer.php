@@ -6,7 +6,14 @@ use PHPMailer\PHPMailer\Exception;
 require_once __DIR__ . "/../vendor/autoload.php";
 require_once __DIR__ . "/../mail-config.php";
 
-function sendUltimateMail($toEmail, $toName, $subject, $body){
+function sendUltimateMail(
+    $toEmail,
+    $toName,
+    $subject,
+    $body,
+    $replyToEmail = null,
+    $replyToName = null
+){
 
     $mail = new PHPMailer(true);
 
@@ -40,7 +47,21 @@ function sendUltimateMail($toEmail, $toName, $subject, $body){
         }
 
         $mail->setFrom($smtpUsername, "Ultimate");
-        $mail->addReplyTo($smtpUsername, "Ultimate");
+        if($replyToEmail !== null){
+            if(
+                !is_string($replyToEmail)
+                || filter_var($replyToEmail, FILTER_VALIDATE_EMAIL) === false
+            ){
+                throw new Exception("The reply-to email address is invalid.");
+            }
+
+            $mail->addReplyTo(
+                $replyToEmail,
+                is_string($replyToName) ? $replyToName : ""
+            );
+        }else{
+            $mail->addReplyTo($smtpUsername, "Ultimate");
+        }
         $mail->addAddress($toEmail, $toName);
 
         $mail->isHTML(true);
@@ -63,4 +84,3 @@ function sendUltimateMail($toEmail, $toName, $subject, $body){
 
     }
 }
-

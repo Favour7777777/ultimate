@@ -544,9 +544,9 @@ sendUltimateMail(
 
                             <span class="terms-text">
                                 I agree to the
-                                <a href="#">Terms</a>
+                                <a href="terms-conditions.php">Terms</a>
                                 and
-                                <a href="#">Privacy Policy</a>
+                                <a href="privacy.php">Privacy Policy</a>
                             </span>
 
                         </label>

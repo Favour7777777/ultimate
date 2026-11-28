@@ -6,6 +6,20 @@ $adminName = $_SESSION["admin_name"] ?? "Administrator";
 
 $adminEmail = $_SESSION["admin_email"] ?? "";
 
+$pendingPriorityPromotionResult = mysqli_query(
+    $conn,
+    "SELECT COUNT(*) AS pending_count
+     FROM gem_listing_promotions
+     WHERE status = 'Pending'"
+);
+$pendingPriorityPromotions = 0;
+if($pendingPriorityPromotionResult){
+    $pendingPriorityPromotionData = mysqli_fetch_assoc($pendingPriorityPromotionResult);
+    $pendingPriorityPromotions = (int) ($pendingPriorityPromotionData["pending_count"] ?? 0);
+}else{
+    error_log("Unable to count pending priority promotions: " . mysqli_error($conn));
+}
+
 ?>
 
 
@@ -309,6 +323,48 @@ $adminEmail = $_SESSION["admin_email"] ?? "";
 
             </a>
 
+            <a
+                href="listing-reviews.php"
+                class="navigation-item <?= ($currentPage === 'listing-reviews') ? 'active' : ''; ?>"
+            >
+
+                <span class="navigation-icon">
+
+                    <i class="fa-solid fa-clipboard-check"></i>
+
+                </span>
+
+                <span class="navigation-text">
+
+                    Listing Reviews
+
+                </span>
+
+            </a>
+
+            <a
+                href="listing-reviews.php?promotion_only=1"
+                class="navigation-item <?= ($currentPage === 'priority-approvals') ? 'active' : ''; ?>"
+            >
+                <span class="navigation-icon">
+                    <i class="fa-solid fa-gem"></i>
+                </span>
+                <span class="navigation-text">Priority Approvals</span>
+                <?php if(($pendingPriorityPromotions ?? 0) > 0): ?>
+                    <span class="navigation-count"><?= $pendingPriorityPromotions > 99 ? "99+" : (int) $pendingPriorityPromotions; ?></span>
+                <?php endif; ?>
+            </a>
+
+            <a
+                href="gem-payments.php"
+                class="navigation-item <?= ($currentPage === 'gem-payments') ? 'active' : ''; ?>"
+            >
+                <span class="navigation-icon">
+                    <i class="fa-solid fa-gem"></i>
+                </span>
+                <span class="navigation-text">Promotional Gems</span>
+            </a>
+
 
         </div>
 
@@ -421,6 +477,25 @@ $adminEmail = $_SESSION["admin_email"] ?? "";
 
             </a>
 
+            <a
+                href="career-sections.php"
+                class="navigation-item <?= ($currentPage === 'career-sections') ? 'active' : ''; ?>"
+            >
+
+                <span class="navigation-icon">
+
+                    <i class="fa-solid fa-briefcase"></i>
+
+                </span>
+
+                <span class="navigation-text">
+
+                    Career Sections
+
+                </span>
+
+            </a>
+
 
         </div>
 
@@ -490,6 +565,135 @@ $adminEmail = $_SESSION["admin_email"] ?? "";
             </a>
 
 
+        </div>
+
+        <div class="navigation-section">
+            <span class="navigation-title">CUSTOMER SUPPORT</span>
+            <a
+                href="support-questions.php"
+                class="navigation-item <?= in_array($currentPage, ['support-questions'], true) ? 'active' : ''; ?>"
+            >
+                <span class="navigation-icon"><i class="fa-regular fa-comments"></i></span>
+                <span class="navigation-text">Support Questions</span>
+            </a>
+            <a
+                href="faqs.php"
+                class="navigation-item <?= in_array($currentPage, ['faqs'], true) ? 'active' : ''; ?>"
+            >
+                <span class="navigation-icon"><i class="fa-solid fa-book-open"></i></span>
+                <span class="navigation-text">FAQ Management</span>
+            </a>
+        </div>
+
+
+
+        <!-- =================================
+                EDITORIAL
+        ================================== -->
+
+        <div class="navigation-section">
+
+            <span class="navigation-title">BLOG</span>
+
+            <a
+                href="blog.php"
+                class="navigation-item <?= in_array($currentPage, ['blog-overview', 'blog'], true) ? 'active' : ''; ?>"
+            >
+                <span class="navigation-icon"><i class="fa-solid fa-book-open"></i></span>
+                <span class="navigation-text">Blog Overview</span>
+            </a>
+
+            <a
+                href="blog-posts.php"
+                class="navigation-item <?= in_array($currentPage, ['blog-posts', 'blog-post-edit', 'blog-category'], true) ? 'active' : ''; ?>"
+            >
+                <span class="navigation-icon"><i class="fa-regular fa-newspaper"></i></span>
+                <span class="navigation-text">All Articles</span>
+            </a>
+
+            <a
+                href="blog-post-edit.php"
+                class="navigation-item"
+            >
+                <span class="navigation-icon"><i class="fa-solid fa-pen-to-square"></i></span>
+                <span class="navigation-text">Add New Article</span>
+            </a>
+
+            <a
+                href="blog-categories.php"
+                class="navigation-item <?= $currentPage === 'blog-categories' ? 'active' : ''; ?>"
+            >
+                <span class="navigation-icon"><i class="fa-solid fa-layer-group"></i></span>
+                <span class="navigation-text">Categories</span>
+            </a>
+
+            <a
+                href="blog-settings.php"
+                class="navigation-item <?= $currentPage === 'blog-settings' ? 'active' : ''; ?>"
+            >
+                <span class="navigation-icon"><i class="fa-solid fa-sliders"></i></span>
+                <span class="navigation-text">Blog Settings</span>
+            </a>
+
+        </div>
+
+
+
+        <div class="navigation-section">
+
+            <span class="navigation-title">NEWSROOM</span>
+
+            <a
+                href="news.php"
+                class="navigation-item <?= in_array($currentPage, ['news-overview', 'news'], true) ? 'active' : ''; ?>"
+            >
+                <span class="navigation-icon"><i class="fa-solid fa-bullhorn"></i></span>
+                <span class="navigation-text">News Overview</span>
+            </a>
+
+            <a
+                href="news-posts.php"
+                class="navigation-item <?= $currentPage === 'news-posts' ? 'active' : ''; ?>"
+            >
+                <span class="navigation-icon"><i class="fa-regular fa-newspaper"></i></span>
+                <span class="navigation-text">All News</span>
+            </a>
+
+            <a
+                href="news-post-edit.php"
+                class="navigation-item <?= $currentPage === 'news-post-edit' ? 'active' : ''; ?>"
+            >
+                <span class="navigation-icon"><i class="fa-solid fa-pen-to-square"></i></span>
+                <span class="navigation-text">Add News</span>
+            </a>
+
+            <a
+                href="news-settings.php"
+                class="navigation-item <?= $currentPage === 'news-settings' ? 'active' : ''; ?>"
+            >
+                <span class="navigation-icon"><i class="fa-solid fa-sliders"></i></span>
+                <span class="navigation-text">Newsroom Settings</span>
+            </a>
+
+        </div>
+
+
+        <div class="navigation-section">
+            <span class="navigation-title">WEBSITE CONTENT</span>
+            <a
+                href="privacy-policy.php"
+                class="navigation-item <?= $currentPage === 'privacy-policy' ? 'active' : ''; ?>"
+            >
+                <span class="navigation-icon"><i class="fa-solid fa-shield-halved"></i></span>
+                <span class="navigation-text">Privacy Policy</span>
+            </a>
+            <a
+                href="terms-conditions.php"
+                class="navigation-item <?= $currentPage === 'terms-conditions' ? 'active' : ''; ?>"
+            >
+                <span class="navigation-icon"><i class="fa-solid fa-file-contract"></i></span>
+                <span class="navigation-text">Terms &amp; Conditions</span>
+            </a>
         </div>
 
 

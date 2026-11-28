@@ -2,18 +2,15 @@
 <?php
 
 session_start();
-include "../config.php";
+require_once "../config.php";
+require_once "includes/listing-management.php";
 
-/*
-if(!isset($_SESSION["vendor_id"])){
-    header("Location: login.php");
-    exit();
-}
-*/
-
+$vendor = ultimateRequireApprovedVendor($conn);
 $currentPage = "renewal";
-
-$vendor_id = $_SESSION["vendor_id"] ?? 0;
+$vendor_id = (int) $vendor["id"];
+$csrfToken = ultimateVendorListingCsrfToken();
+$renewalFlash = $_SESSION["vendor_renewal_flash"] ?? null;
+unset($_SESSION["vendor_renewal_flash"]);
 
 
 /* =========================
@@ -42,10 +39,20 @@ if($vendor_id){
     ";
 
     $stmt = mysqli_prepare($conn, $productQuery);
+    if(!$stmt){
+        error_log("Unable to prepare vendor renewal product list: " . mysqli_error($conn));
+        http_response_code(500);
+        exit("Unable to load your products.");
+    }
 
     mysqli_stmt_bind_param($stmt, "i", $vendor_id);
 
-    mysqli_stmt_execute($stmt);
+    if(!mysqli_stmt_execute($stmt)){
+        error_log("Unable to load vendor renewal products: " . mysqli_stmt_error($stmt));
+        mysqli_stmt_close($stmt);
+        http_response_code(500);
+        exit("Unable to load your products.");
+    }
 
     $productResult = mysqli_stmt_get_result($stmt);
 
@@ -83,10 +90,20 @@ if($vendor_id){
     ";
 
     $stmt = mysqli_prepare($conn, $serviceQuery);
+    if(!$stmt){
+        error_log("Unable to prepare vendor renewal service list: " . mysqli_error($conn));
+        http_response_code(500);
+        exit("Unable to load your services.");
+    }
 
     mysqli_stmt_bind_param($stmt, "i", $vendor_id);
 
-    mysqli_stmt_execute($stmt);
+    if(!mysqli_stmt_execute($stmt)){
+        error_log("Unable to load vendor renewal services: " . mysqli_stmt_error($stmt));
+        mysqli_stmt_close($stmt);
+        http_response_code(500);
+        exit("Unable to load your services.");
+    }
 
     $serviceResult = mysqli_stmt_get_result($stmt);
 
@@ -147,14 +164,20 @@ if($vendor_id){
                 <h2>Listing Renewals</h2>
 
                 <p>
-                    Confirm that your products and services are still available
-                    so customers can continue to find them on Ultimate.
+                    Renewal opens after the first 24 hours. Listings that are
+                    not renewed within 48 hours are temporarily removed from
+                    public marketplace listings until renewed.
                 </p>
 
             </div>
 
         </div>
 
+            <?php if(is_array($renewalFlash) && isset($renewalFlash["message"])): ?>
+                <div class="renewal-flash <?= ($renewalFlash["type"] ?? "") === "success" ? "is-success" : "is-error"; ?>" role="status">
+                    <?= htmlspecialchars((string) $renewalFlash["message"], ENT_QUOTES, "UTF-8"); ?>
+                </div>
+            <?php endif; ?>
 
 
         <!-- =================================
@@ -218,6 +241,16 @@ if($vendor_id){
 
                     <?php foreach($products as $product): ?>
 
+                        <?php
+                        $productRenewalDue = !empty($product["availability_renewal_due"])
+                            ? strtotime((string) $product["availability_renewal_due"])
+                            : false;
+                        $productRenewalStarted = !empty($product["last_availability_renewal"])
+                            ? strtotime((string) $product["last_availability_renewal"])
+                            : false;
+                        $productRenewalOpen = $productRenewalDue !== false
+                            && $productRenewalDue <= time();
+                        ?>
 
                         <article class="renewal-card">
 
@@ -286,6 +319,13 @@ if($vendor_id){
                                     </span>
 
 
+                                <?php elseif($productRenewalOpen): ?>
+
+                                    <span class="renewal-status awaiting">
+                                        <i class="fa-solid fa-rotate"></i>
+                                        Renewal due
+                                    </span>
+
                                 <?php elseif(empty($product['last_availability_renewal'])): ?>
 
 
@@ -314,17 +354,19 @@ if($vendor_id){
 
                                 <?php if(
                                     $product['approval_status'] === 'Approved' &&
-                                    $product['availability_status'] === 'Available' &&
-                                    !empty($product['availability_renewal_due'])
+                                    $productRenewalDue !== false &&
+                                    $productRenewalStarted !== false
                                 ): ?>
 
                                     <div class="renewal-countdown"
-                                        data-renewal-due="<?= htmlspecialchars($product['availability_renewal_due']); ?>">
+                                        data-renewal-available-at="<?= (int) $productRenewalDue * 1000; ?>"
+                                        data-takedown-at="<?= ((int) $productRenewalStarted + 48 * 60 * 60) * 1000; ?>">
 
                                         <i class="fa-regular fa-clock"></i>
 
                                         <span>
-                                            Renews in <strong class="countdown-time">--:--:--</strong>
+                                            <span data-countdown-message>Renewal available in</span>
+                                            <strong class="countdown-time">--:--:--</strong>
                                         </span>
 
                                     </div>
@@ -338,14 +380,21 @@ if($vendor_id){
                             <div class="renewal-card-action">
 
 
-                                <?php if($product['approval_status'] === 'Approved'): ?>
+                                <?php if(
+                                    $product['approval_status'] === 'Approved' &&
+                                    $productRenewalDue !== false &&
+                                    $productRenewalStarted !== false
+                                ): ?>
 
 
                                     <form
                                         action="renew-listing.php"
                                         method="POST"
+                                        data-renew-form
+                                        <?= $productRenewalOpen ? "" : "hidden"; ?>
                                     >
 
+                                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, "UTF-8"); ?>">
                                         <input
                                             type="hidden"
                                             name="type"
@@ -370,6 +419,10 @@ if($vendor_id){
                                         </button>
 
                                     </form>
+
+                                <?php elseif($product['approval_status'] === 'Approved'): ?>
+
+                                    <span class="action-note">Renewal timer is not available yet</span>
 
 
                                 <?php elseif($product['approval_status'] === 'Pending'): ?>
@@ -472,6 +525,16 @@ if($vendor_id){
 
                     <?php foreach($services as $service): ?>
 
+                        <?php
+                        $serviceRenewalDue = !empty($service["availability_renewal_due"])
+                            ? strtotime((string) $service["availability_renewal_due"])
+                            : false;
+                        $serviceRenewalStarted = !empty($service["last_availability_renewal"])
+                            ? strtotime((string) $service["last_availability_renewal"])
+                            : false;
+                        $serviceRenewalOpen = $serviceRenewalDue !== false
+                            && $serviceRenewalDue <= time();
+                        ?>
 
                         <article class="renewal-card">
 
@@ -540,6 +603,13 @@ if($vendor_id){
                                     </span>
 
 
+                                <?php elseif($serviceRenewalOpen): ?>
+
+                                    <span class="renewal-status awaiting">
+                                        <i class="fa-solid fa-rotate"></i>
+                                        Renewal due
+                                    </span>
+
                                 <?php elseif(empty($service['last_availability_renewal'])): ?>
 
 
@@ -568,17 +638,19 @@ if($vendor_id){
 
                                 <?php if(
                                     $service['approval_status'] === 'Approved' &&
-                                    $service['availability_status'] === 'Available' &&
-                                    !empty($service['availability_renewal_due'])
+                                    $serviceRenewalDue !== false &&
+                                    $serviceRenewalStarted !== false
                                 ): ?>
 
                                     <div class="renewal-countdown"
-                                        data-renewal-due="<?= htmlspecialchars($service['availability_renewal_due']); ?>">
+                                        data-renewal-available-at="<?= (int) $serviceRenewalDue * 1000; ?>"
+                                        data-takedown-at="<?= ((int) $serviceRenewalStarted + 48 * 60 * 60) * 1000; ?>">
 
                                         <i class="fa-regular fa-clock"></i>
 
                                         <span>
-                                            Renews in <strong class="countdown-time">--:--:--</strong>
+                                            <span data-countdown-message>Renewal available in</span>
+                                            <strong class="countdown-time">--:--:--</strong>
                                         </span>
 
                                     </div>
@@ -593,14 +665,21 @@ if($vendor_id){
                             <div class="renewal-card-action">
 
 
-                                <?php if($service['approval_status'] === 'Approved'): ?>
+                                <?php if(
+                                    $service['approval_status'] === 'Approved' &&
+                                    $serviceRenewalDue !== false &&
+                                    $serviceRenewalStarted !== false
+                                ): ?>
 
 
                                     <form
                                         action="renew-listing.php"
                                         method="POST"
+                                        data-renew-form
+                                        <?= $serviceRenewalOpen ? "" : "hidden"; ?>
                                     >
 
+                                        <input type="hidden" name="csrf_token" value="<?= htmlspecialchars($csrfToken, ENT_QUOTES, "UTF-8"); ?>">
                                         <input
                                             type="hidden"
                                             name="type"
@@ -625,6 +704,10 @@ if($vendor_id){
                                         </button>
 
                                     </form>
+
+                                <?php elseif($service['approval_status'] === 'Approved'): ?>
+
+                                    <span class="action-note">Renewal timer is not available yet</span>
 
 
                                 <?php elseif($service['approval_status'] === 'Pending'): ?>

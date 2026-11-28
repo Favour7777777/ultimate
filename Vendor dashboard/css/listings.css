@@ -1,0 +1,441 @@
+.vendor-listings-content {
+    width: min(100% - 48px, 1440px);
+    margin: 28px auto 44px;
+    display: grid;
+    gap: 24px;
+}
+
+.listing-page-header,
+.listing-panel-heading,
+.listing-form-footer,
+.vendor-listing-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 18px;
+}
+
+.listing-page-header h2,
+.listing-panel-heading h3,
+.vendor-listing-title h4 {
+    color: #fff;
+}
+
+.listing-page-header h2 {
+    margin: 7px 0;
+    font-size: clamp(24px, 3vw, 34px);
+}
+
+.listing-page-header p,
+.listing-form-footer p,
+.listing-empty p {
+    color: #aaa5b3;
+    font-size: 13px;
+    line-height: 1.65;
+}
+
+.listing-eyebrow {
+    color: #b879f4;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1.6px;
+}
+
+.listing-verified,
+.listing-review-note,
+.listing-tier,
+.listing-count {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    white-space: nowrap;
+}
+
+.listing-verified {
+    padding: 9px 13px;
+    border: 1px solid rgba(168, 85, 247, .34);
+    border-radius: 999px;
+    background: rgba(124, 58, 237, .12);
+    color: #d7b4ff;
+    font-size: 12px;
+}
+
+.listing-flash {
+    padding: 13px 16px;
+    border: 1px solid transparent;
+    border-radius: 12px;
+    font-size: 13px;
+}
+
+.listing-flash.is-success {
+    border-color: rgba(74, 222, 128, .22);
+    background: rgba(34, 197, 94, .08);
+    color: #86efac;
+}
+
+.listing-flash.is-error {
+    border-color: rgba(248, 113, 113, .22);
+    background: rgba(239, 68, 68, .08);
+    color: #fca5a5;
+}
+
+.listing-panel {
+    min-width: 0;
+    padding: clamp(18px, 3vw, 28px);
+    border: 1px solid rgba(255, 255, 255, .075);
+    border-radius: 18px;
+    background:
+        radial-gradient(circle at 100% 0, rgba(124, 58, 237, .09), transparent 34%),
+        rgba(255, 255, 255, .025);
+    box-shadow: 0 18px 48px rgba(0, 0, 0, .2);
+}
+
+.listing-panel-heading {
+    margin-bottom: 22px;
+}
+
+.listing-panel-heading h3 {
+    margin-top: 6px;
+    font-size: 19px;
+}
+
+.listing-review-note,
+.listing-count {
+    color: #bdb5c8;
+    font-size: 11px;
+}
+
+.listing-review-note i {
+    color: #c084fc;
+}
+
+.listing-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 17px;
+}
+
+.listing-field {
+    display: grid;
+    align-content: start;
+    gap: 8px;
+    min-width: 0;
+    color: #e8e2ee;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+.listing-field small {
+    display: block;
+    margin-top: 3px;
+    color: #87818f;
+    font-size: 10px;
+    font-weight: 400;
+}
+
+.listing-field input,
+.listing-field select,
+.listing-field textarea {
+    width: 100%;
+    min-height: 44px;
+    padding: 11px 12px;
+    border: 1px solid rgba(255, 255, 255, .11);
+    border-radius: 10px;
+    outline: none;
+    background: rgba(6, 6, 10, .72);
+    color: #f8f5fb;
+    font: inherit;
+    font-size: 12px;
+}
+
+.listing-field input[type="file"] {
+    padding: 9px;
+    color: #aaa5b3;
+}
+
+.listing-field input:focus,
+.listing-field select:focus,
+.listing-field textarea:focus {
+    border-color: #9b5de5;
+    box-shadow: 0 0 0 3px rgba(155, 93, 229, .14);
+}
+
+.listing-field textarea {
+    min-height: 115px;
+    resize: vertical;
+}
+
+.listing-field-wide {
+    grid-column: 1 / -1;
+}
+
+.listing-tier-recommendation[hidden] {
+    display: none !important;
+}
+
+.listing-tier-recommendation {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 18px;
+    border: 1px solid rgba(168, 85, 247, .22);
+    border-radius: 14px;
+    background: linear-gradient(135deg, rgba(168, 85, 247, .12), rgba(124, 58, 237, .04));
+    box-shadow: 0 12px 35px rgba(0, 0, 0, .18);
+}
+
+.listing-tier-recommendation-icon {
+    display: flex;
+    flex: 0 0 44px;
+    align-items: center;
+    justify-content: center;
+    width: 44px;
+    height: 44px;
+    border: 1px solid rgba(168, 85, 247, .18);
+    border-radius: 13px;
+    background: rgba(168, 85, 247, .13);
+    color: #c084fc;
+    font-size: 18px;
+}
+
+.listing-tier-recommendation-content {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 6px;
+}
+
+.listing-tier-recommendation-label {
+    color: #b879f4;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+}
+
+.listing-tier-recommendation h4 {
+    margin: 0;
+    color: #e9d5ff;
+    font-size: 15px;
+}
+
+.listing-tier-recommendation p {
+    margin: 0;
+    color: #aaa5b3;
+    font-size: 11px;
+    line-height: 1.7;
+}
+
+.listing-form-footer {
+    align-items: flex-end;
+    padding-top: 5px;
+}
+
+.listing-form-footer p {
+    max-width: 650px;
+}
+
+.listing-submit {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 9px;
+    min-height: 44px;
+    padding: 0 18px;
+    border: 0;
+    border-radius: 10px;
+    background: linear-gradient(135deg, #7c3aed, #a855f7);
+    box-shadow: 0 8px 24px rgba(124, 58, 237, .22);
+    color: #fff;
+    cursor: pointer;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.listing-submit:hover {
+    filter: brightness(1.1);
+}
+
+.listing-empty {
+    padding: 36px 16px;
+    text-align: center;
+}
+
+.listing-empty > i {
+    color: #a855f7;
+    font-size: 28px;
+}
+
+.listing-empty h4 {
+    margin: 12px 0 6px;
+    color: #f7f3fa;
+}
+
+.vendor-listing-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 360px), 1fr));
+    gap: 14px;
+}
+
+.vendor-listing-card {
+    display: grid;
+    grid-template-columns: 104px minmax(0, 1fr);
+    gap: 15px;
+    min-width: 0;
+    padding: 13px;
+    border: 1px solid rgba(255, 255, 255, .07);
+    border-radius: 14px;
+    background: rgba(9, 8, 13, .64);
+}
+
+.vendor-listing-image {
+    width: 104px;
+    height: 116px;
+    border-radius: 10px;
+    background: #17131d;
+    object-fit: cover;
+}
+
+.vendor-listing-copy {
+    min-width: 0;
+}
+
+.vendor-listing-title {
+    align-items: flex-start;
+}
+
+.vendor-listing-title h4 {
+    overflow-wrap: anywhere;
+    font-size: 13px;
+}
+
+.listing-tier {
+    padding: 4px 8px;
+    border: 1px solid rgba(255, 214, 128, .25);
+    border-radius: 20px;
+    color: #ffd680;
+    font-size: 9px;
+}
+
+.vendor-listing-price {
+    margin: 7px 0 10px;
+    color: #eee8f5;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.listing-statuses {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+
+.listing-review-comment {
+    margin-top: 11px;
+    padding: 10px 11px;
+    border: 1px solid rgba(168, 85, 247, .2);
+    border-radius: 9px;
+    background: rgba(124, 58, 237, .08);
+}
+
+.listing-review-comment strong {
+    color: #d7b4ff;
+    font-size: 10px;
+}
+
+.listing-review-comment p {
+    margin-top: 5px;
+    color: #ded8e5;
+    font-size: 11px;
+    font-weight: 400;
+    line-height: 1.6;
+    overflow-wrap: anywhere;
+}
+
+.listing-status {
+    padding: 5px 7px;
+    border-radius: 20px;
+    background: rgba(255, 255, 255, .06);
+    color: #c9c1d0;
+    font-size: 9px;
+}
+
+.status-pending {
+    background: rgba(251, 191, 36, .1);
+    color: #fcd34d;
+}
+
+.status-approved,
+.status-active,
+.status-available {
+    background: rgba(34, 197, 94, .1);
+    color: #86efac;
+}
+
+.status-rejected,
+.status-inactive,
+.status-unavailable {
+    background: rgba(239, 68, 68, .1);
+    color: #fca5a5;
+}
+
+.listing-public-link {
+    display: inline-flex;
+    gap: 6px;
+    margin-top: 10px;
+    color: #c084fc;
+    font-size: 10px;
+    font-weight: 600;
+}
+
+@media (max-width: 720px) {
+    .vendor-listings-content {
+        width: min(100% - 28px, 1440px);
+        margin-top: 18px;
+    }
+
+    .listing-page-header,
+    .listing-form-footer {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .listing-form {
+        grid-template-columns: 1fr;
+    }
+
+    .listing-field-wide {
+        grid-column: auto;
+    }
+}
+
+@media (max-width: 440px) {
+    .vendor-listing-card {
+        grid-template-columns: 80px minmax(0, 1fr);
+        gap: 11px;
+        padding: 10px;
+    }
+
+    .vendor-listing-image {
+        width: 80px;
+        height: 96px;
+    }
+
+    .listing-panel-heading {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .listing-tier-recommendation {
+        align-items: flex-start;
+        gap: 12px;
+        padding: 15px;
+    }
+
+    .listing-tier-recommendation-icon {
+        flex-basis: 38px;
+        width: 38px;
+        height: 38px;
+        font-size: 15px;
+    }
+}

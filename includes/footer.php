@@ -1,3 +1,22 @@
+<?php
+$contactPageHref = "contact.php";
+$documentRoot = realpath($_SERVER["DOCUMENT_ROOT"] ?? "");
+$websiteRoot = realpath(__DIR__ . "/..");
+
+if(
+    $documentRoot !== false
+    && $websiteRoot !== false
+    && (
+        $websiteRoot === $documentRoot
+        || strpos($websiteRoot, $documentRoot . DIRECTORY_SEPARATOR) === 0
+    )
+){
+    $relativeWebsiteRoot = substr($websiteRoot, strlen($documentRoot));
+    $contactPageHref = "/"
+        . trim(str_replace("\\", "/", $relativeWebsiteRoot), "/")
+        . "/contact.php";
+}
+?>
 <!--==================================================
                 PREMIUM FOOTER
 ===================================================-->
@@ -53,15 +72,15 @@
 
                 <h3>Marketplace</h3>
 
-                <a href="#">Products</a>
+                <a href="coming-soon.php">Shop</a>
 
-                <a href="#">Services</a>
+                <a href="coming-soon.php">Services</a>
 
-                <a href="#">Vehicles</a>
+                <a href="coming-soon.php">Vehicles</a>
 
-                <a href="#">Real Estate</a>
+                <a href="real-estate-webpage/index.php">Real Estate</a>
 
-                <a href="#">Events</a>
+                <a href="Events-webpage/index.php">Events</a>
 
             </div>
 
@@ -79,13 +98,13 @@
 
                 <a href="#">About Us</a>
 
-                <a href="#">Careers</a>
+                <a href="careers.php">Careers</a>
 
-                <a href="#">Contact</a>
+                <a href="<?= htmlspecialchars($contactPageHref, ENT_QUOTES, "UTF-8") ?>">Contact</a>
 
-                <a href="#">Blog</a>
+                <a href="blog.php">Blog</a>
 
-                <a href="#">News</a>
+                <a href="news.php">News</a>
 
             </div>
 
@@ -101,15 +120,15 @@
 
                 <h3>Support</h3>
 
-                <a href="#">Help Center</a>
+                <a href="support.php">Help Center</a>
 
-                <a href="#">FAQs</a>
+                <a href="faq.php">FAQs</a>
 
-                <a href="#">Privacy Policy</a>
+                <a href="privacy.php">Privacy Policy</a>
 
-                <a href="#">Terms & Conditions</a>
+                <a href="terms-conditions.php">Terms & Conditions</a>
 
-                <a href="#">Report an Issue</a>
+                
 
             </div>
 

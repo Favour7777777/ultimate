@@ -27,9 +27,17 @@ if($productId === false || $productId === null){
             products.brand,
             products.specifications,
             products.tier,
-            categories.title AS category_name
+            products.is_priority_listing,
+            categories.title AS category_name,
+            product_subcategories.name AS subcategory_name,
+            vendors.store_name AS vendor_name,
+            vendors.is_verified
         FROM products
         INNER JOIN categories ON categories.id = products.category_id
+        LEFT JOIN product_subcategories
+            ON product_subcategories.id = products.subcategory_id
+            AND product_subcategories.category_id = products.category_id
+        LEFT JOIN vendors ON vendors.id = products.vendor_id
         WHERE products.id = ?
             AND products.status = 'Active'
             AND (
@@ -107,6 +115,9 @@ $pageTitle = $product
     ? $product["product_name"] . " | Ultimate"
     : "Product unavailable | Ultimate";
 $mainImage = $product ? trim((string) $product["image"]) : "";
+$initialImage = $mainImage !== ""
+    ? $mainImage
+    : (!empty($productImages) ? trim((string) $productImages[0]["image_path"]) : "");
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -166,6 +177,7 @@ $mainImage = $product ? trim((string) $product["image"]) : "";
             aspect-ratio:1/1;
             object-fit:contain;
         }
+        .product-main-image [hidden]{display:none}
         .product-main-image-empty{
             display:grid;
             min-height:340px;
@@ -197,6 +209,25 @@ $mainImage = $product ? trim((string) $product["image"]) : "";
             box-shadow:0 0 0 2px rgba(176,104,224,.2);
         }
         .product-thumbnail img{width:100%;height:100%;object-fit:cover;border-radius:8px}
+        .product-thumbnail-video{
+            display:flex;
+            flex-direction:column;
+            align-items:center;
+            justify-content:center;
+            gap:5px;
+            color:#e4c4fa;
+            font-size:11px;
+            font-weight:600;
+        }
+        .product-thumbnail-video i{font-size:20px}
+        .product-thumbnail-video.is-active{border-color:#bc78ef;box-shadow:0 0 0 2px rgba(176,104,224,.2)}
+        .product-main-image video{
+            display:block;
+            width:100%;
+            max-height:560px;
+            border-radius:14px;
+            background:#000;
+        }
         .product-information{padding:clamp(24px,4vw,42px)}
         .product-eyebrow{
             display:flex;
@@ -266,20 +297,13 @@ $mainImage = $product ? trim((string) $product["image"]) : "";
             font-size:14px;
             font-weight:500;
         }
-        .product-specifications,.product-demo-video{margin-top:28px}
+        .product-specifications{margin-top:28px}
         .product-information h2{
             margin:0 0 12px;
             color:#fff;
             font-size:18px;
         }
         .product-specifications p{color:#c6bdca;font-size:14px;line-height:1.8;white-space:pre-line}
-        .product-demo-video video{
-            display:block;
-            width:100%;
-            max-height:360px;
-            border-radius:14px;
-            background:#000;
-        }
         .reviews-placeholder{
             margin-top:36px;
             padding:30px;
@@ -355,10 +379,10 @@ $mainImage = $product ? trim((string) $product["image"]) : "";
         <section class="product-details-layout" aria-labelledby="product-title">
             <div class="product-gallery">
                 <div class="product-main-image">
-                    <?php if($mainImage !== ""): ?>
+                    <?php if($initialImage !== ""): ?>
                         <img
                             id="product-main-image"
-                            src="admin/<?= htmlspecialchars($mainImage, ENT_QUOTES, "UTF-8"); ?>"
+                            src="admin/<?= htmlspecialchars($initialImage, ENT_QUOTES, "UTF-8"); ?>"
                             alt="<?= htmlspecialchars($product["product_name"], ENT_QUOTES, "UTF-8"); ?>"
                         >
                     <?php else: ?>
@@ -366,38 +390,57 @@ $mainImage = $product ? trim((string) $product["image"]) : "";
                             <i class="fa-regular fa-image" aria-hidden="true"></i>
                         </div>
                     <?php endif; ?>
+                    <?php if(!empty($product["demo_video"])): ?>
+                        <video id="product-main-video" controls preload="metadata" hidden>
+                            <source src="admin/<?= htmlspecialchars($product["demo_video"], ENT_QUOTES, "UTF-8"); ?>">
+                            Your browser does not support video playback.
+                        </video>
+                    <?php endif; ?>
                 </div>
 
-                <?php if($mainImage !== "" || !empty($productImages)): ?>
+                <?php if($mainImage !== "" || !empty($productImages) || !empty($product["demo_video"])): ?>
                     <div class="product-thumbnails" aria-label="Product image gallery">
                         <?php if($mainImage !== ""): ?>
                             <button
-                                class="product-thumbnail is-active"
+                                class="product-thumbnail<?= $initialImage === $mainImage ? " is-active" : ""; ?>"
                                 type="button"
                                 data-image="admin/<?= htmlspecialchars($mainImage, ENT_QUOTES, "UTF-8"); ?>"
                                 data-alt="<?= htmlspecialchars($product["product_name"], ENT_QUOTES, "UTF-8"); ?>"
                                 aria-label="Show main product image"
-                                aria-pressed="true"
+                                aria-pressed="<?= $initialImage === $mainImage ? "true" : "false"; ?>"
                             >
                                 <img src="admin/<?= htmlspecialchars($mainImage, ENT_QUOTES, "UTF-8"); ?>" alt="">
                             </button>
                         <?php endif; ?>
                         <?php foreach($productImages as $index => $productImage): ?>
+                            <?php $galleryImage = trim((string) $productImage["image_path"]); ?>
                             <button
-                                class="product-thumbnail"
+                                class="product-thumbnail<?= $initialImage === $galleryImage ? " is-active" : ""; ?>"
                                 type="button"
-                                data-image="admin/<?= htmlspecialchars($productImage["image_path"], ENT_QUOTES, "UTF-8"); ?>"
-                                data-alt="<?= htmlspecialchars($product["product_name"] . " image " . ($index + 2), ENT_QUOTES, "UTF-8"); ?>"
-                                aria-label="Show product image <?= $index + 2; ?>"
-                                aria-pressed="false"
+                                data-image="admin/<?= htmlspecialchars($galleryImage, ENT_QUOTES, "UTF-8"); ?>"
+                                data-alt="<?= htmlspecialchars($product["product_name"] . " image " . ($index + ($mainImage !== "" ? 2 : 1)), ENT_QUOTES, "UTF-8"); ?>"
+                                aria-label="Show product image <?= $index + ($mainImage !== "" ? 2 : 1); ?>"
+                                aria-pressed="<?= $initialImage === $galleryImage ? "true" : "false"; ?>"
                             >
                                 <img
-                                    src="admin/<?= htmlspecialchars($productImage["image_path"], ENT_QUOTES, "UTF-8"); ?>"
+                                    src="admin/<?= htmlspecialchars($galleryImage, ENT_QUOTES, "UTF-8"); ?>"
                                     alt=""
                                     loading="lazy"
                                 >
                             </button>
                         <?php endforeach; ?>
+                        <?php if(!empty($product["demo_video"])): ?>
+                            <button
+                                class="product-thumbnail product-thumbnail-video"
+                                type="button"
+                                data-video="true"
+                                aria-label="Watch product demo"
+                                aria-pressed="false"
+                            >
+                                <i class="fa-solid fa-circle-play" aria-hidden="true"></i>
+                                <span>Watch demo</span>
+                            </button>
+                        <?php endif; ?>
                     </div>
                 <?php endif; ?>
             </div>
@@ -405,7 +448,16 @@ $mainImage = $product ? trim((string) $product["image"]) : "";
             <div class="product-information">
                 <div class="product-eyebrow">
                     <span class="product-pill"><?= htmlspecialchars($product["category_name"], ENT_QUOTES, "UTF-8"); ?></span>
+                    <?php if(!empty($product["subcategory_name"])): ?>
+                        <span class="product-pill"><?= htmlspecialchars($product["subcategory_name"], ENT_QUOTES, "UTF-8"); ?></span>
+                    <?php endif; ?>
+                    <?php if((int) $product["is_priority_listing"] === 1): ?>
+                        <span class="gem-priority-badge"><i class="fa-solid fa-gem"></i> Priority Listing</span>
+                    <?php endif; ?>
                     <span class="product-pill"><?= htmlspecialchars($product["tier"], ENT_QUOTES, "UTF-8"); ?> tier</span>
+                    <?php if((int)($product["is_verified"] ?? 0) === 1): ?>
+                        <span class="product-pill">Verified seller</span>
+                    <?php endif; ?>
                     <?php if(!empty($product["product_condition"])): ?>
                         <span class="product-pill"><?= htmlspecialchars($product["product_condition"], ENT_QUOTES, "UTF-8"); ?></span>
                     <?php endif; ?>
@@ -441,22 +493,18 @@ $mainImage = $product ? trim((string) $product["image"]) : "";
                         <dt>Availability</dt>
                         <dd><?= (int)$product["stock_quantity"] > 0 ? "In stock" : "Out of stock"; ?></dd>
                     </div>
+                    <?php if(!empty($product["vendor_name"])): ?>
+                        <div class="product-fact">
+                            <dt>Seller</dt>
+                            <dd><?= htmlspecialchars($product["vendor_name"], ENT_QUOTES, "UTF-8"); ?></dd>
+                        </div>
+                    <?php endif; ?>
                 </dl>
 
                 <?php if(!empty($product["specifications"])): ?>
                     <section class="product-specifications" aria-labelledby="specifications-title">
                         <h2 id="specifications-title">Specifications</h2>
                         <p><?= htmlspecialchars($product["specifications"], ENT_QUOTES, "UTF-8"); ?></p>
-                    </section>
-                <?php endif; ?>
-
-                <?php if(!empty($product["demo_video"])): ?>
-                    <section class="product-demo-video" aria-labelledby="demo-video-title">
-                        <h2 id="demo-video-title">Product demo</h2>
-                        <video controls preload="metadata">
-                            <source src="admin/<?= htmlspecialchars($product["demo_video"], ENT_QUOTES, "UTF-8"); ?>">
-                            Your browser does not support video playback.
-                        </video>
                     </section>
                 <?php endif; ?>
             </div>
@@ -482,12 +530,34 @@ $mainImage = $product ? trim((string) $product["image"]) : "";
 document.querySelectorAll(".product-thumbnail").forEach(function(thumbnail){
     thumbnail.addEventListener("click", function(){
         const mainImage = document.getElementById("product-main-image");
-        if(!mainImage){
+        const mainVideo = document.getElementById("product-main-video");
+        const emptyImage = document.querySelector(".product-main-image-empty");
+        const showVideo = thumbnail.dataset.video === "true";
+
+        if(showVideo && mainVideo){
+            if(mainImage){
+                mainImage.hidden = true;
+            }
+            if(emptyImage){
+                emptyImage.hidden = true;
+            }
+            mainVideo.hidden = false;
+        }else if(mainImage && thumbnail.dataset.image){
+            if(mainVideo){
+                mainVideo.pause();
+                mainVideo.currentTime = 0;
+                mainVideo.hidden = true;
+            }
+            if(emptyImage){
+                emptyImage.hidden = true;
+            }
+            mainImage.src = thumbnail.dataset.image;
+            mainImage.alt = thumbnail.dataset.alt || "";
+            mainImage.hidden = false;
+        }else{
             return;
         }
 
-        mainImage.src = thumbnail.dataset.image;
-        mainImage.alt = thumbnail.dataset.alt || "";
         document.querySelectorAll(".product-thumbnail").forEach(function(item){
             const active = item === thumbnail;
             item.classList.toggle("is-active", active);

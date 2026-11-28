@@ -23,6 +23,7 @@ $handpickedProductsQuery = "
         products.price,
         products.discount_price,
         products.tier,
+        products.is_priority_listing,
         products.image,
         categories.title AS category_name,
         product_subcategories.name AS subcategory_name,
@@ -47,7 +48,7 @@ $handpickedProductsQuery = "
         AND products.availability_status = 'Available'
         AND (products.tier <> 'Royals' OR products.stock_quantity > 0)
 
-    ORDER BY RAND()
+    ORDER BY products.is_priority_listing DESC, RAND()
 
     LIMIT 6
 ";
@@ -82,6 +83,7 @@ $handpickedServicesQuery = "
         services.price,
         services.discount_price,
         services.tier,
+        services.is_priority_listing,
         services.image,
         categories.title AS category_name,
         service_subcategories.name AS subcategory_name,
@@ -105,7 +107,7 @@ $handpickedServicesQuery = "
         )
         AND services.availability_status = 'Available'
 
-    ORDER BY RAND()
+    ORDER BY services.is_priority_listing DESC, RAND()
 
     LIMIT 6
 ";
@@ -146,10 +148,19 @@ $handpickedListings = array_merge(
     array_slice($remainingHandpickedListings, 0, 6 - count($handpickedListings))
 );
 shuffle($handpickedListings);
+usort(
+    $handpickedListings,
+    static function(array $left, array $right): int {
+        return (int) ($right["is_priority_listing"] ?? 0)
+            <=> (int) ($left["is_priority_listing"] ?? 0);
+    }
+);
 
 $servicesQuery = "
     SELECT
         services.id,
+        services.category_id,
+        services.subcategory_id,
         services.service_name,
         services.description,
         services.price,
@@ -158,12 +169,18 @@ $servicesQuery = "
         services.duration,
         services.service_type,
         services.image,
+        services.is_priority_listing,
         categories.title AS category_name
     FROM services
     INNER JOIN categories
         ON services.category_id = categories.id
     WHERE services.status = 'Active'
-    ORDER BY RAND()
+        AND (
+            services.approval_status = 'Approved'
+            OR (services.approval_status = 'Pending' AND services.vendor_id IS NULL)
+        )
+        AND services.availability_status = 'Available'
+    ORDER BY services.is_priority_listing DESC, RAND()
     LIMIT 6
 ";
 
@@ -484,6 +501,9 @@ CHOOSE YOUR EXPERIENCE
                                 <?= htmlspecialchars($listing['tier'], ENT_QUOTES, 'UTF-8'); ?>
                             </span>
                         <?php endif; ?>
+                        <?php if((int) ($listing["is_priority_listing"] ?? 0) === 1): ?>
+                            <span class="gem-priority-badge gem-priority-overlay"><i class="fa-solid fa-gem"></i> Priority Listing</span>
+                        <?php endif; ?>
 
                     </div>
 
@@ -616,6 +636,9 @@ CHOOSE YOUR EXPERIENCE
                         <span class="tier-badge tier-badge-overlay">
                             <?= htmlspecialchars($service['tier']); ?>
                         </span>
+                        <?php if((int) ($service["is_priority_listing"] ?? 0) === 1): ?>
+                            <span class="gem-priority-badge gem-priority-overlay"><i class="fa-solid fa-gem"></i> Priority Listing</span>
+                        <?php endif; ?>
 
                         <div class="service-overlay">
 
@@ -643,7 +666,10 @@ CHOOSE YOUR EXPERIENCE
 
                             </span>
 
-                            <a href="#" class="book-btn">
+                            <a
+                                href="Services-webpage/index.php?<?= !empty($service['subcategory_id']) ? 'subcategory_id=' . (int)$service['subcategory_id'] : 'category_id=' . (int)$service['category_id']; ?>"
+                                class="book-btn"
+                            >
                                 Book Now
                             </a>
 
@@ -1916,7 +1942,7 @@ $spotlight = $vendors[0] ?? null;
 
             <div class="download-buttons">
 
-                <a href="#" class="store-btn app-store">
+                <a href="coming-soon.php" class="store-btn app-store">
 
                     <i class="fa-brands fa-apple"></i>
 
@@ -1930,7 +1956,7 @@ $spotlight = $vendors[0] ?? null;
 
                 </a>
 
-                <a href="#" class="store-btn play-store">
+                <a href="coming-soon.php" class="store-btn play-store">
 
                     <i class="fa-brands fa-google-play"></i>
 

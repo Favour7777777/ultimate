@@ -353,7 +353,7 @@ const safetyAnswer =
 ========================================================= */
 
 const unknownAnswer =
-    "I'm sorry, but I have not been programmed to answer this question yet. Please send an email to Ultimate Support and you will receive a response within a short period of time. Thank you.";
+    "I'm sorry, but I have not been programmed to answer this question yet. Please send an email to Ultimate Support (oluwatobilobakadri@gmail.com) or contact ( 09068687656) and you will receive a response within a short period of time. Thank you.";
 
 
 /* =========================================================
@@ -378,7 +378,6 @@ function containsKeyword(text, keywords){
 function getBotResponse(message){
 
     const text = message.toLowerCase().trim();
-
 
     /* =====================================================
        VENDOR APPLICATION / APPROVAL
@@ -501,6 +500,10 @@ function getBotResponse(message){
 
         return safetyAnswer;
 
+    }
+
+    if(/^(hi|hello)[!.?]*$/.test(text)){
+        return "Hi, welcome to ultimate. Pls specify what i can help you with.";
     }
 
 

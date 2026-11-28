@@ -77,7 +77,8 @@ $productQuery = "
         description,
         price,
         discount_price,
-        image
+        image,
+        is_priority_listing
     FROM products
     WHERE category_id = ?
         AND tier = 'Royals'
@@ -85,7 +86,7 @@ $productQuery = "
         AND approval_status = 'Approved'
         AND availability_status = 'Available'
         AND stock_quantity > 0
-    ORDER BY created_at DESC
+    ORDER BY is_priority_listing DESC, created_at DESC
 ";
 
 $productStmt = mysqli_prepare($conn, $productQuery);
@@ -113,14 +114,15 @@ $serviceQuery = "
         price,
         discount_price,
         duration,
-        image
+        image,
+        is_priority_listing
     FROM services
     WHERE category_id = ?
         AND tier = 'Royals'
         AND status = 'Active'
         AND approval_status = 'Approved'
         AND availability_status = 'Available'
-    ORDER BY created_at DESC
+    ORDER BY is_priority_listing DESC, created_at DESC
 ";
 
 $serviceStmt = mysqli_prepare($conn, $serviceQuery);
@@ -176,6 +178,9 @@ if(!$serviceResult){
                             >
                         <?php endif; ?>
                         <div class="royals-listing-content">
+                            <?php if((int) $product["is_priority_listing"] === 1): ?>
+                                <span class="gem-priority-badge"><i class="fa-solid fa-gem"></i> Priority Listing</span>
+                            <?php endif; ?>
                             <h4><?= htmlspecialchars($product["product_name"], ENT_QUOTES, "UTF-8"); ?></h4>
                             <p><?= htmlspecialchars($product["description"], ENT_QUOTES, "UTF-8"); ?></p>
                             <strong>
@@ -213,6 +218,9 @@ if(!$serviceResult){
                             >
                         <?php endif; ?>
                         <div class="royals-listing-content">
+                            <?php if((int) $service["is_priority_listing"] === 1): ?>
+                                <span class="gem-priority-badge"><i class="fa-solid fa-gem"></i> Priority Listing</span>
+                            <?php endif; ?>
                             <h4><?= htmlspecialchars($service["service_name"], ENT_QUOTES, "UTF-8"); ?></h4>
                             <p><?= htmlspecialchars($service["description"], ENT_QUOTES, "UTF-8"); ?></p>
                             <strong>

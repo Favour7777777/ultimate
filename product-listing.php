@@ -104,7 +104,8 @@ $productQuery = "
         image,
         product_condition,
         brand,
-        tier
+        tier,
+        is_priority_listing
     FROM products
     WHERE category_id = ?
     AND status = 'Active'
@@ -114,7 +115,7 @@ $productQuery = "
     )
     AND availability_status = 'Available'
     AND (tier <> 'Royals' OR stock_quantity > 0)
-    ORDER BY id DESC
+    ORDER BY is_priority_listing DESC, id DESC
 ";
 
 
@@ -1070,6 +1071,10 @@ $productResult =
                                 ); ?>
 
                             </h3>
+
+                            <?php if((int) $product["is_priority_listing"] === 1): ?>
+                                <span class="gem-priority-badge"><i class="fa-solid fa-gem"></i> Priority Listing</span>
+                            <?php endif; ?>
 
 
                             <p class="product-description">

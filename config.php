@@ -1,4 +1,3 @@
-
 <?php
 $host = "localhost";
 $username = "root";
@@ -21,6 +20,3 @@ if(!$conn){
     );
 
 }
-
-?>
-

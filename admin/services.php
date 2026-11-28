@@ -67,6 +67,7 @@ $serviceQuery = "
         services.id,
         services.service_name,
         services.tier,
+        services.is_priority_listing,
         services.description,
         services.price,
         services.discount_price,
@@ -140,6 +141,7 @@ if(!$serviceResult){
         rel="stylesheet"
         href="assets/css/admin.css"
     >
+    <link rel="stylesheet" href="assets/css/priority-listing.css">
 
 
     <style>
@@ -910,6 +912,9 @@ if(!$serviceResult){
                                             <span class="tier-badge">
                                                 <?= htmlspecialchars($service['tier']); ?>
                                             </span>
+                                            <?php if((int) $service["is_priority_listing"] === 1): ?>
+                                                <span class="priority-listing-badge"><i class="fa-solid fa-gem"></i> Priority Listing</span>
+                                            <?php endif; ?>
 
                                         </div>
 

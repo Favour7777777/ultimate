@@ -10,6 +10,20 @@ if(!isset($_SESSION["admin_id"])){
 
 require_once "../config.php";
 
+$escape = static function(string $value): string {
+    return htmlspecialchars(
+        $value,
+        ENT_QUOTES | ENT_SUBSTITUTE,
+        "UTF-8"
+    );
+};
+
+if(!isset($_SESSION["admin_notification_csrf_token"])){
+    $_SESSION["admin_notification_csrf_token"] = bin2hex(random_bytes(32));
+}
+
+$notificationCsrfToken = $_SESSION["admin_notification_csrf_token"];
+
 
 /* =========================================
    PAGE INFORMATION
@@ -20,6 +34,51 @@ $currentPage = "notifications";
 $pageTitle = "Notifications";
 
 $pageDescription = "View and manage your Ultimate marketplace notifications";
+
+
+/* =========================================
+   CLOSE CONTACT MESSAGE
+========================================= */
+
+if(
+    $_SERVER["REQUEST_METHOD"] === "POST"
+    && ($_POST["action"] ?? "") === "close_contact_message"
+){
+    $submittedToken = $_POST["csrf_token"] ?? "";
+    $notificationId = (int)($_POST["notification_id"] ?? 0);
+
+    if(
+        !is_string($submittedToken)
+        || !hash_equals($notificationCsrfToken, $submittedToken)
+        || $notificationId < 1
+    ){
+        http_response_code(400);
+        exit("Invalid request. Please reload the notifications page and try again.");
+    }
+
+    $closeQuery = "
+        DELETE FROM admin_notifications
+        WHERE id = ?
+          AND type = 'contact_message'
+          AND reference_type = 'contact_message'
+    ";
+    $closeStmt = mysqli_prepare($conn, $closeQuery);
+
+    if(!$closeStmt){
+        die("Unable to close contact message: " . mysqli_error($conn));
+    }
+
+    mysqli_stmt_bind_param($closeStmt, "i", $notificationId);
+    if(!mysqli_stmt_execute($closeStmt)){
+        $databaseError = mysqli_stmt_error($closeStmt);
+        mysqli_stmt_close($closeStmt);
+        die("Unable to close contact message: " . $databaseError);
+    }
+
+    mysqli_stmt_close($closeStmt);
+    header("Location: admin-notifications.php");
+    exit();
+}
 
 
 /* =========================================
@@ -58,6 +117,251 @@ if(isset($_GET["delete"])){
 
     header("Location: admin-notifications.php");
     exit();
+}
+
+if(isset($_GET["open_listing"])){
+    $notificationId = filter_var(
+        is_scalar($_GET["open_listing"]) ? $_GET["open_listing"] : null,
+        FILTER_VALIDATE_INT,
+        ["options" => ["min_range" => 1]]
+    );
+    if($notificationId === false){
+        http_response_code(400);
+        exit("Invalid listing notification.");
+    }
+
+    $notificationStmt = mysqli_prepare(
+        $conn,
+        "SELECT reference_id
+         FROM admin_notifications
+         WHERE id = ? AND type = 'vendor_listing' AND reference_type = 'vendor_listing'
+         LIMIT 1"
+    );
+    if(!$notificationStmt){
+        error_log("Unable to prepare vendor listing notification lookup: " . mysqli_error($conn));
+        http_response_code(500);
+        exit("Unable to open the listing notification.");
+    }
+
+    mysqli_stmt_bind_param($notificationStmt, "i", $notificationId);
+    if(!mysqli_stmt_execute($notificationStmt)){
+        error_log("Unable to load vendor listing notification: " . mysqli_stmt_error($notificationStmt));
+        mysqli_stmt_close($notificationStmt);
+        http_response_code(500);
+        exit("Unable to open the listing notification.");
+    }
+    $listingNotification = mysqli_fetch_assoc(mysqli_stmt_get_result($notificationStmt));
+    mysqli_stmt_close($notificationStmt);
+
+    $vendorId = filter_var(
+        $listingNotification["reference_id"] ?? null,
+        FILTER_VALIDATE_INT,
+        ["options" => ["min_range" => 1]]
+    );
+    if($vendorId === false){
+        http_response_code(404);
+        exit("Listing notification not found.");
+    }
+
+    $markReadStmt = mysqli_prepare(
+        $conn,
+        "UPDATE admin_notifications SET is_read = 1 WHERE id = ?"
+    );
+    if(!$markReadStmt){
+        error_log("Unable to prepare listing notification update: " . mysqli_error($conn));
+        http_response_code(500);
+        exit("Unable to open the listing notification.");
+    }
+    mysqli_stmt_bind_param($markReadStmt, "i", $notificationId);
+    if(!mysqli_stmt_execute($markReadStmt)){
+        error_log("Unable to mark listing notification as read: " . mysqli_stmt_error($markReadStmt));
+        mysqli_stmt_close($markReadStmt);
+        http_response_code(500);
+        exit("Unable to open the listing notification.");
+    }
+    mysqli_stmt_close($markReadStmt);
+
+    header(
+        "Location: listing-reviews.php?vendor_id="
+        . (int) $vendorId
+        . "&approval_status=All"
+    );
+    exit();
+}
+
+if(isset($_GET["open_priority_promotion"])){
+    $notificationId = filter_var(
+        is_scalar($_GET["open_priority_promotion"]) ? $_GET["open_priority_promotion"] : null,
+        FILTER_VALIDATE_INT,
+        ["options" => ["min_range" => 1]]
+    );
+    if($notificationId === false){
+        http_response_code(400);
+        exit("Invalid priority promotion notification.");
+    }
+
+    $markPriorityReadStmt = mysqli_prepare(
+        $conn,
+        "UPDATE admin_notifications
+         SET is_read = 1
+         WHERE id = ? AND type = 'priority_promotion'"
+    );
+    if(!$markPriorityReadStmt){
+        error_log("Unable to prepare priority promotion notification update: " . mysqli_error($conn));
+        http_response_code(500);
+        exit("Unable to open the priority promotion notification.");
+    }
+    mysqli_stmt_bind_param($markPriorityReadStmt, "i", $notificationId);
+    if(!mysqli_stmt_execute($markPriorityReadStmt)){
+        error_log("Unable to mark priority promotion notification as read: " . mysqli_stmt_error($markPriorityReadStmt));
+        mysqli_stmt_close($markPriorityReadStmt);
+        http_response_code(500);
+        exit("Unable to open the priority promotion notification.");
+    }
+    mysqli_stmt_close($markPriorityReadStmt);
+
+    header("Location: listing-reviews.php?promotion_only=1");
+    exit();
+}
+
+if(isset($_GET["open_gem_payment"])){
+    $notificationId = filter_var(
+        is_scalar($_GET["open_gem_payment"]) ? $_GET["open_gem_payment"] : null,
+        FILTER_VALIDATE_INT,
+        ["options" => ["min_range" => 1]]
+    );
+    if($notificationId === false){
+        http_response_code(400);
+        exit("Invalid Gem payment notification.");
+    }
+
+    $paymentNotificationStmt = mysqli_prepare(
+        $conn,
+        "SELECT reference_id
+         FROM admin_notifications
+         WHERE id = ? AND type = 'gem_payment' AND reference_type = 'gem_payment'
+         LIMIT 1"
+    );
+    if(!$paymentNotificationStmt){
+        error_log("Unable to prepare Gem payment notification lookup: " . mysqli_error($conn));
+        http_response_code(500);
+        exit("Unable to open the Gem payment notification.");
+    }
+    mysqli_stmt_bind_param($paymentNotificationStmt, "i", $notificationId);
+    if(!mysqli_stmt_execute($paymentNotificationStmt)){
+        error_log("Unable to load Gem payment notification: " . mysqli_stmt_error($paymentNotificationStmt));
+        mysqli_stmt_close($paymentNotificationStmt);
+        http_response_code(500);
+        exit("Unable to open the Gem payment notification.");
+    }
+    $paymentNotification = mysqli_fetch_assoc(mysqli_stmt_get_result($paymentNotificationStmt));
+    mysqli_stmt_close($paymentNotificationStmt);
+    $paymentId = filter_var(
+        $paymentNotification["reference_id"] ?? null,
+        FILTER_VALIDATE_INT,
+        ["options" => ["min_range" => 1]]
+    );
+    if($paymentId === false){
+        http_response_code(404);
+        exit("Gem payment notification not found.");
+    }
+
+    $markPaymentReadStmt = mysqli_prepare(
+        $conn,
+        "UPDATE admin_notifications SET is_read = 1 WHERE id = ?"
+    );
+    if(!$markPaymentReadStmt){
+        error_log("Unable to prepare Gem payment notification update: " . mysqli_error($conn));
+        http_response_code(500);
+        exit("Unable to open the Gem payment notification.");
+    }
+    mysqli_stmt_bind_param($markPaymentReadStmt, "i", $notificationId);
+    if(!mysqli_stmt_execute($markPaymentReadStmt)){
+        error_log("Unable to mark Gem payment notification as read: " . mysqli_stmt_error($markPaymentReadStmt));
+        mysqli_stmt_close($markPaymentReadStmt);
+        http_response_code(500);
+        exit("Unable to open the Gem payment notification.");
+    }
+    mysqli_stmt_close($markPaymentReadStmt);
+
+    header("Location: gem-payments.php?status=All&payment_id=" . (int) $paymentId);
+    exit();
+}
+
+
+/* =========================================
+   GET CONTACT MESSAGE DETAILS
+========================================= */
+
+$contactMessage = null;
+$contactMessageNotificationId = (int)($_GET["view"] ?? 0);
+
+if($contactMessageNotificationId > 0){
+    $contactMessageQuery = "
+        SELECT
+            n.id AS notification_id,
+            cm.sender_name,
+            cm.sender_email,
+            cm.sender_phone,
+            cm.subject,
+            cm.message,
+            cm.created_at
+        FROM admin_notifications n
+        INNER JOIN contact_messages cm
+            ON cm.id = n.reference_id
+        WHERE n.id = ?
+          AND n.type = 'contact_message'
+          AND n.reference_type = 'contact_message'
+        LIMIT 1
+    ";
+    $contactMessageStmt = mysqli_prepare($conn, $contactMessageQuery);
+
+    if(!$contactMessageStmt){
+        die("Contact message database error: " . mysqli_error($conn));
+    }
+
+    mysqli_stmt_bind_param(
+        $contactMessageStmt,
+        "i",
+        $contactMessageNotificationId
+    );
+
+    if(!mysqli_stmt_execute($contactMessageStmt)){
+        $databaseError = mysqli_stmt_error($contactMessageStmt);
+        mysqli_stmt_close($contactMessageStmt);
+        die("Contact message database error: " . $databaseError);
+    }
+
+    $contactMessageResult = mysqli_stmt_get_result($contactMessageStmt);
+    $contactMessage = mysqli_fetch_assoc($contactMessageResult) ?: null;
+    mysqli_stmt_close($contactMessageStmt);
+
+    if($contactMessage !== null){
+        $markReadQuery = "
+            UPDATE admin_notifications
+            SET is_read = 1
+            WHERE id = ?
+        ";
+        $markReadStmt = mysqli_prepare($conn, $markReadQuery);
+
+        if(!$markReadStmt){
+            die("Unable to update notification: " . mysqli_error($conn));
+        }
+
+        mysqli_stmt_bind_param(
+            $markReadStmt,
+            "i",
+            $contactMessageNotificationId
+        );
+
+        if(!mysqli_stmt_execute($markReadStmt)){
+            $databaseError = mysqli_stmt_error($markReadStmt);
+            mysqli_stmt_close($markReadStmt);
+            die("Unable to update notification: " . $databaseError);
+        }
+
+        mysqli_stmt_close($markReadStmt);
+    }
 }
 
 
@@ -586,6 +890,90 @@ if(!$notificationResult){
 
             <div class="notifications-page">
 
+                <?php if($contactMessageNotificationId > 0): ?>
+
+                    <?php if($contactMessage !== null): ?>
+
+                        <article class="admin-notification">
+                            <div class="admin-notification-icon">
+                                <i class="fa-regular fa-envelope"></i>
+                            </div>
+
+                            <div class="admin-notification-content">
+                                <h2 class="admin-notification-title">
+                                    <?= $escape($contactMessage["subject"]); ?>
+                                </h2>
+
+                                <p class="admin-notification-message">
+                                    <strong>From:</strong>
+                                    <?= $escape($contactMessage["sender_name"]); ?>
+                                    &lt;<?= $escape($contactMessage["sender_email"]); ?>&gt;
+                                </p>
+
+                                <?php if($contactMessage["sender_phone"] !== ""): ?>
+                                    <p class="admin-notification-message">
+                                        <strong>Phone:</strong>
+                                        <?= $escape($contactMessage["sender_phone"]); ?>
+                                    </p>
+                                <?php endif; ?>
+
+                                <p class="admin-notification-message">
+                                    <?= nl2br($escape($contactMessage["message"]), false); ?>
+                                </p>
+
+                                <span class="admin-notification-date">
+                                    <?= date(
+                                        "M d, Y • h:i A",
+                                        strtotime($contactMessage["created_at"])
+                                    ); ?>
+                                </span>
+
+                                <div>
+                                    <a
+                                        href="mailto:<?= $escape($contactMessage["sender_email"]); ?>?subject=<?= rawurlencode("Re: " . $contactMessage["subject"]); ?>"
+                                        class="notification-view-button"
+                                    >
+                                        <i class="fa-solid fa-envelope"></i>
+                                        Reply in email
+                                    </a>
+
+                                    <form method="post" action="admin-notifications.php" style="display:inline">
+                                        <input
+                                            type="hidden"
+                                            name="action"
+                                            value="close_contact_message"
+                                        >
+                                        <input
+                                            type="hidden"
+                                            name="notification_id"
+                                            value="<?= (int)$contactMessage["notification_id"]; ?>"
+                                        >
+                                        <input
+                                            type="hidden"
+                                            name="csrf_token"
+                                            value="<?= $escape($notificationCsrfToken); ?>"
+                                        >
+                                        <button
+                                            type="submit"
+                                            class="notification-view-button"
+                                        >
+                                            <i class="fa-solid fa-xmark"></i>
+                                            Close message
+                                        </button>
+                                    </form>
+                                </div>
+                            </div>
+                        </article>
+
+                    <?php else: ?>
+
+                        <p class="admin-notification-message">
+                            This contact message is no longer available.
+                        </p>
+
+                    <?php endif; ?>
+
+                <?php endif; ?>
 
                 <div class="notifications-heading">
 
@@ -621,6 +1009,30 @@ if(!$notificationResult){
                                     ): ?>
 
                                         <i class="fa-solid fa-store"></i>
+
+                                    <?php elseif(
+                                        $notification["type"] === "vendor_listing"
+                                    ): ?>
+
+                                        <i class="fa-solid fa-clipboard-check"></i>
+
+                                    <?php elseif(
+                                        $notification["type"] === "gem_payment"
+                                    ): ?>
+
+                                        <i class="fa-solid fa-gem"></i>
+
+                                    <?php elseif(
+                                        $notification["type"] === "priority_promotion"
+                                    ): ?>
+
+                                        <i class="fa-solid fa-bullhorn"></i>
+
+                                    <?php elseif(
+                                        $notification["type"] === "contact_message"
+                                    ): ?>
+
+                                        <i class="fa-regular fa-envelope"></i>
 
                                     <?php else: ?>
 
@@ -678,9 +1090,70 @@ if(!$notificationResult){
 
 
                                     <?php if(
+                                        $notification["type"] === "contact_message"
+                                    ): ?>
+
+                                        <br>
+
+                                        <a
+                                            href="admin-notifications.php?view=<?= (int)$notification["id"]; ?>"
+                                            class="notification-view-button"
+                                        >
+                                            <i class="fa-solid fa-envelope-open-text"></i>
+                                            View message
+                                        </a>
+
+                                    <?php elseif(
+                                        $notification["type"] === "vendor_listing"
+                                        && $notification["reference_type"] === "vendor_listing"
+                                        && !empty($notification["reference_id"])
+                                    ): ?>
+
+                                        <br>
+
+                                        <a
+                                            href="admin-notifications.php?open_listing=<?= (int)$notification["id"]; ?>"
+                                            class="notification-view-button"
+                                        >
+                                            <i class="fa-solid fa-arrow-right"></i>
+                                            Review vendor listings
+                                        </a>
+
+                                    <?php elseif(
+                                        $notification["type"] === "priority_promotion"
+                                        && in_array($notification["reference_type"], ["product", "service"], true)
+                                        && !empty($notification["reference_id"])
+                                    ): ?>
+
+                                        <br>
+
+                                        <a
+                                            href="admin-notifications.php?open_priority_promotion=<?= (int)$notification["id"]; ?>"
+                                            class="notification-view-button"
+                                        >
+                                            <i class="fa-solid fa-bullhorn"></i>
+                                            Review priority promotion
+                                        </a>
+
+                                    <?php elseif(
+                                        $notification["type"] === "gem_payment"
+                                        && $notification["reference_type"] === "gem_payment"
+                                        && !empty($notification["reference_id"])
+                                    ): ?>
+
+                                        <br>
+
+                                        <a
+                                            href="admin-notifications.php?open_gem_payment=<?= (int)$notification["id"]; ?>"
+                                            class="notification-view-button"
+                                        >
+                                            <i class="fa-solid fa-gem"></i>
+                                            Verify Gem payment
+                                        </a>
+
+                                    <?php elseif(
                                         $notification["reference_type"] === "vendor"
-                                        &&
-                                        !empty($notification["reference_id"])
+                                        && !empty($notification["reference_id"])
                                     ): ?>
 
                                         <br>

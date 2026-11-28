@@ -1,0 +1,338 @@
+.gem-admin-content {
+    display: grid;
+    gap: 20px;
+}
+
+.gem-admin-flash {
+    padding: 14px 17px;
+    border: 1px solid rgba(255, 255, 255, .1);
+    border-radius: 12px;
+    font-size: 13px;
+}
+
+.gem-admin-flash.is-success {
+    border-color: rgba(74, 222, 128, .28);
+    background: rgba(34, 197, 94, .09);
+    color: #86efac;
+}
+
+.gem-admin-flash.is-error {
+    border-color: rgba(248, 113, 113, .28);
+    background: rgba(239, 68, 68, .09);
+    color: #fca5a5;
+}
+
+.gem-admin-filters {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 9px;
+}
+
+.gem-admin-filters a,
+.gem-admin-receipt {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 13px;
+    border: 1px solid rgba(255, 255, 255, .1);
+    border-radius: 10px;
+    color: #d7cde0;
+    font-size: 12px;
+    text-decoration: none;
+}
+
+.gem-admin-filters a.is-active {
+    border-color: rgba(192, 132, 252, .38);
+    background: rgba(124, 58, 237, .2);
+    color: #f0dcff;
+}
+
+.gem-admin-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+}
+
+.gem-admin-card {
+    min-width: 0;
+    padding: 22px;
+    border: 1px solid rgba(192, 132, 252, .14);
+    border-radius: 18px;
+    background:
+        radial-gradient(circle at 100% 0, rgba(124, 58, 237, .12), transparent 42%),
+        rgba(255, 255, 255, .025);
+}
+
+.gem-admin-card-header,
+.gem-admin-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+
+.gem-admin-card-header h2 {
+    margin: 7px 0 0;
+    color: #fff;
+    font-size: 18px;
+}
+
+.gem-admin-eyebrow {
+    color: #c084fc;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+}
+
+.gem-admin-status {
+    padding: 6px 10px;
+    border: 1px solid rgba(255, 255, 255, .1);
+    border-radius: 999px;
+    color: #ddd4e6;
+    font-size: 10px;
+    font-weight: 700;
+    white-space: nowrap;
+}
+
+.gem-admin-status.is-pending {
+    border-color: rgba(250, 204, 21, .22);
+    background: rgba(234, 179, 8, .08);
+    color: #fde68a;
+}
+
+.gem-admin-status.is-approved {
+    border-color: rgba(74, 222, 128, .22);
+    background: rgba(34, 197, 94, .08);
+    color: #86efac;
+}
+
+.gem-admin-status.is-rejected {
+    border-color: rgba(248, 113, 113, .22);
+    background: rgba(239, 68, 68, .08);
+    color: #fca5a5;
+}
+
+.gem-admin-vendor {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    margin: 14px 0;
+    color: #aaa1b5;
+    font-size: 11px;
+}
+
+.gem-admin-details {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 11px;
+    margin: 16px 0;
+}
+
+.gem-admin-details div {
+    min-width: 0;
+    padding: 12px;
+    border: 1px solid rgba(255, 255, 255, .07);
+    border-radius: 11px;
+    background: rgba(0, 0, 0, .16);
+}
+
+.gem-admin-details dt {
+    color: #968ca2;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: .8px;
+    text-transform: uppercase;
+}
+
+.gem-admin-details dd {
+    margin-top: 5px;
+    color: #eee7f5;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+}
+
+.gem-admin-receipt {
+    border-color: rgba(192, 132, 252, .2);
+    background: rgba(124, 58, 237, .1);
+    color: #dfc5ff;
+}
+
+.gem-admin-rejection {
+    margin-top: 14px;
+    padding: 12px;
+    border-radius: 11px;
+    background: rgba(239, 68, 68, .07);
+    color: #e8c1c8;
+    font-size: 12px;
+}
+
+.gem-admin-rejection p {
+    margin-top: 5px;
+    line-height: 1.6;
+}
+
+.gem-admin-review-form {
+    display: grid;
+    gap: 12px;
+    margin-top: 18px;
+}
+
+.gem-admin-review-form label {
+    display: grid;
+    gap: 7px;
+    color: #e2d9eb;
+    font-size: 11px;
+    font-weight: 600;
+}
+
+.gem-admin-review-form label span {
+    color: #9c92a6;
+    font-weight: 400;
+}
+
+.gem-admin-review-form textarea {
+    width: 100%;
+    min-height: 84px;
+    padding: 11px 12px;
+    border: 1px solid rgba(255, 255, 255, .11);
+    border-radius: 10px;
+    outline: none;
+    background: rgba(5, 5, 9, .7);
+    color: #fff;
+    font: inherit;
+    font-size: 12px;
+    resize: vertical;
+}
+
+.gem-admin-review-form textarea:focus {
+    border-color: #a855f7;
+    box-shadow: 0 0 0 3px rgba(168, 85, 247, .12);
+}
+
+.gem-admin-actions {
+    justify-content: flex-start;
+}
+
+.gem-admin-actions button {
+    display: inline-flex;
+    min-height: 40px;
+    align-items: center;
+    gap: 8px;
+    padding: 9px 12px;
+    border: 0;
+    border-radius: 10px;
+    color: #fff;
+    cursor: pointer;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.gem-admin-approve {
+    background: linear-gradient(100deg, #6d28d9, #9333ea);
+}
+
+.gem-admin-reject {
+    background: rgba(185, 28, 58, .78);
+}
+
+.gem-admin-empty {
+    padding: 50px 20px;
+    border: 1px dashed rgba(192, 132, 252, .2);
+    border-radius: 18px;
+    color: #a99fb2;
+    text-align: center;
+}
+
+.gem-admin-empty i {
+    color: #c084fc;
+    font-size: 30px;
+}
+
+.gem-admin-empty h2 {
+    margin: 13px 0 6px;
+    color: #fff;
+    font-size: 18px;
+}
+
+.gem-admin-empty p {
+    font-size: 12px;
+}
+
+.gem-admin-modal {
+    width: min(440px, calc(100% - 32px));
+    margin: auto;
+    padding: 26px;
+    border: 1px solid rgba(192, 132, 252, .32);
+    border-radius: 18px;
+    background:
+        radial-gradient(circle at 50% 0, rgba(124, 58, 237, .2), transparent 48%),
+        #121019;
+    color: #f7f3fa;
+    box-shadow: 0 28px 90px rgba(0, 0, 0, .65);
+}
+
+.gem-admin-modal::backdrop {
+    background: rgba(4, 3, 8, .78);
+    backdrop-filter: blur(5px);
+}
+
+.gem-admin-modal h2 {
+    margin: 0 0 8px;
+    color: #fff;
+    font-size: 19px;
+}
+
+.gem-admin-modal p {
+    margin: 0 0 20px;
+    color: #bdb4c7;
+    font-size: 13px;
+    line-height: 1.65;
+}
+
+.gem-admin-modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 9px;
+}
+
+.gem-admin-modal-actions button {
+    min-height: 40px;
+    padding: 9px 13px;
+    border: 1px solid rgba(255, 255, 255, .12);
+    border-radius: 10px;
+    color: #fff;
+    cursor: pointer;
+    font: inherit;
+    font-size: 11px;
+    font-weight: 700;
+}
+
+.gem-admin-modal-cancel {
+    background: rgba(255, 255, 255, .06);
+}
+
+.gem-admin-modal-confirm {
+    background: linear-gradient(100deg, #6d28d9, #9333ea);
+}
+
+@media (max-width: 1000px) {
+    .gem-admin-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+@media (max-width: 560px) {
+    .gem-admin-card {
+        padding: 17px;
+    }
+
+    .gem-admin-card-header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .gem-admin-details {
+        grid-template-columns: 1fr;
+    }
+}

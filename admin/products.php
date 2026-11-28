@@ -65,6 +65,7 @@ $productQuery = "
         products.id,
         products.product_name,
         products.tier,
+        products.is_priority_listing,
         products.description,
         products.price,
         products.discount_price,
@@ -131,6 +132,7 @@ if(!$productResult){
 
     <!-- Admin CSS -->
     <link rel="stylesheet" href="assets/css/admin.css">
+    <link rel="stylesheet" href="assets/css/priority-listing.css">
 
 
     <style>
@@ -990,6 +992,9 @@ if(!$productResult){
                                                 <span class="tier-badge">
                                                     <?= htmlspecialchars($product["tier"]); ?>
                                                 </span>
+                                                <?php if((int) $product["is_priority_listing"] === 1): ?>
+                                                    <span class="priority-listing-badge"><i class="fa-solid fa-gem"></i> Priority Listing</span>
+                                                <?php endif; ?>
 
 
                                                 <?php if(!empty($product["brand"])): ?>

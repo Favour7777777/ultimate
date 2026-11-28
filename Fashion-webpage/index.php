@@ -1067,8 +1067,8 @@
 
     <div>
 
-        <a href="#">Privacy Policy</a>
-        <a href="#">Terms & Conditions</a>
+        <a href="../privacy.php">Privacy Policy</a>
+        <a href="../terms-conditions.php">Terms & Conditions</a>
 
     </div>
 
